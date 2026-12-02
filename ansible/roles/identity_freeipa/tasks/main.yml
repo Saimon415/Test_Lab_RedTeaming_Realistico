@@ -21,6 +21,15 @@
     # dell'host ri-esegui "range up" (idempotente, rileva l'install e riavvia).
     restart_policy: "no"
     hostname: "{{ ipa_hostname }}"
+    # etc_hosts: ipa-client-install --on-master DEVE risolvere il proprio FQDN.
+    # Dopo --setup-dns il resolver del container viene riscritto e l'auto-/etc/hosts
+    # di Docker non e' garantito -> getaddrinfo di ipa.range.lab fallisce
+    # ("Name or service not known", Errno -2) e il client-install muore in 1 s.
+    # Mappiamo esplicitamente FQDN + short -> IP statico (FreeIPA lo richiede
+    # comunque: il FQDN deve risolvere a un IP non di loopback).
+    etc_hosts:
+      "{{ ipa_hostname }}": "{{ ipa_ip }}"
+      ipa: "{{ ipa_ip }}"
     # Requisiti dell'immagine ufficiale (systemd dentro container).
     cgroupns_mode: host
     # security_opts: i profili seccomp/AppArmor di default di Docker bloccano
@@ -65,7 +74,9 @@
     validate_certs: false
     status_code: [200]
   register: _ipa_ready
-  retries: 60
+  # budget 90 x 10s = 15 min: il primo bootstrap completo di FreeIPA
+  # (dirsrv + CA + DNS + client) e' lento sull'host di lab.
+  retries: 90
   delay: 10
   until: _ipa_ready.status == 200
 
