@@ -18,6 +18,9 @@ Comandi:
   up                 Provisioning (terraform apply + ansible site.yml), poi verify.
                      Ordine a stadi: identity -> corporate/ci -> prod -> telemetry.
   reset [--to TAG]   Ripristino allo snapshot baseline noto-buono, poi verify.
+  teardown           Rimozione COMPLETA (cold) delle risorse del range (reti, VM,
+                     volumi, container); pulisce i residui di apply abortiti.
+                     Lascia pool libvirt e immagini base. Nessun verify dopo.
   verify [--full]    Self-check dei componenti (gate). Con --full esegue l'health
                      check end-to-end dell'intera infrastruttura (= healthcheck).
   healthcheck        Smoke test globale del lab: servizi+segmenti, matrice firewall,
@@ -47,6 +50,10 @@ case "$cmd" in
     [ -x "$ROOT/scripts/range_reset.sh" ] || die "reset non ancora disponibile (Fase F): scripts/range_reset.sh mancante"
     "$ROOT/scripts/range_reset.sh" "$@"
     exec "$0" verify
+    ;;
+  teardown|down)
+    [ -x "$ROOT/scripts/range_teardown.sh" ] || die "teardown non disponibile: scripts/range_teardown.sh mancante"
+    exec "$ROOT/scripts/range_teardown.sh" "$@"
     ;;
   verify)
     if [ "${1:-}" = "--full" ]; then

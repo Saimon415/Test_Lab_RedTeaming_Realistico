@@ -4,7 +4,7 @@ SHELL := /usr/bin/env bash
 RANGE := ./scripts/range
 
 .DEFAULT_GOAL := help
-.PHONY: help up verify healthcheck reset report lint fmt test
+.PHONY: help up verify healthcheck reset teardown report lint fmt test
 
 help: ## Mostra questo aiuto
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -21,6 +21,9 @@ healthcheck: ## Smoke test end-to-end dell'infra (verde/rosso)
 
 reset: ## Ripristino allo stato noto (usa TO=tag opzionale) + verify
 	$(RANGE) reset $(if $(TO),--to $(TO),)
+
+teardown: ## Rimozione COMPLETA (cold) del range + pulizia residui di apply abortiti
+	$(RANGE) teardown
 
 report: ## Report di debrief (richiede TEAM=... WINDOW=START/END)
 	$(RANGE) report --team $(TEAM) --window $(WINDOW)
