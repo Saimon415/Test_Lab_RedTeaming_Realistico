@@ -25,6 +25,11 @@ POOL="${LIBVIRT_POOL:-default}"
 VMS="${RESET_VMS:-cr-ci-runner cr-k8s-node}"
 NETS="${RANGE_NETS:-cr-dmz cr-corp cr-prod cr-identity cr-security}"
 VOLS="${RANGE_VOLS:-cr-ci-runner-cloudinit.iso cr-k8s-node-cloudinit.iso cr-ci-runner.qcow2 cr-k8s-node.qcow2}"
+# Volumi dati Docker dei servizi. ATTENZIONE: i nomi NON sono prefissati 'cr-',
+# quindi il filtro "name=cr-" sotto NON li prende: vanno rimossi per nome. Se
+# restano, un servizio fallito (es. FreeIPA) riusa lo stato sporco al re-apply
+# e l'install non riparte mai pulita.
+DVOLS="${RANGE_DVOLS:-ipa-data gitlab-data gitlab-config gitlab-logs registry-data keycloak-data pg-prod-data vault-data webapp-data cr-wazuh-data}"
 
 # --- 1) terraform destroy best-effort (rimuove cio' che e' nello stato) -------
 if command -v terraform >/dev/null 2>&1; then
@@ -39,9 +44,14 @@ cids="$(docker ps -aq --filter name=cr- 2>/dev/null || true)"
 # shellcheck disable=SC2086
 [ -z "$cids" ] || docker rm -f $cids >/dev/null 2>&1 || true
 log "rimuovo i volumi dati del range"
+# a) volumi con prefisso 'cr-' (filtro)
 dvols="$(docker volume ls -q --filter name=cr- 2>/dev/null || true)"
 # shellcheck disable=SC2086
 [ -z "$dvols" ] || docker volume rm $dvols >/dev/null 2>&1 || true
+# b) volumi dati dei servizi con nome esplicito (non prefissati 'cr-')
+for v in $DVOLS; do
+  docker volume rm "$v" >/dev/null 2>&1 && log "volume dati rimosso: $v" || true
+done
 
 # --- 3) reti docker segmentate (residui non in stato) -------------------------
 for n in $NETS; do
