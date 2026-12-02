@@ -1,0 +1,62 @@
+---
+# OPT-IN (wazuh_stack_full=true): Indexer + Dashboard. Pesano ~5 GB: abilitare
+# solo su host con RAM sufficiente (NON nel profilo ridotto). La verifica in
+# fondo a verify.yml segnala se sono sani.
+#
+# NOTA: l'Indexer richiede i certificati generati dal wazuh-certs-tool. Qui
+# usiamo la generazione one-shot dei certificati demo single-node, idempotente
+# (rigenerati solo se assenti).
+
+- name: Directory certificati indexer
+  ansible.builtin.file:
+    path: /opt/cr-range/wazuh/certs
+    state: directory
+    mode: "0750"
+
+- name: Genera i certificati demo single-node (se assenti)
+  ansible.builtin.shell:
+    cmd: >
+      docker run --rm
+      -v /opt/cr-range/wazuh/certs:/certs
+      {{ wazuh_indexer_image }}
+      bash -c 'test -f /certs/root-ca.pem ||
+      (/usr/share/wazuh-indexer/bin/wazuh-certs-tool.sh -A &&
+      cp -r /config/* /certs/ 2>/dev/null || true)'
+    creates: /opt/cr-range/wazuh/certs/root-ca.pem
+  changed_when: true
+
+- name: Container Wazuh Indexer (single-node)
+  community.docker.docker_container:
+    name: cr-wazuh-indexer
+    image: "{{ wazuh_indexer_image }}"
+    state: started
+    restart_policy: unless-stopped
+    networks:
+      - name: "{{ wazuh_network }}"
+        ipv4_address: "10.10.50.11"
+    comparisons:
+      networks: strict
+    env:
+      OPENSEARCH_JAVA_OPTS: "-Xms1g -Xmx1g"
+    ulimits:
+      - "memlock:-1:-1"
+      - "nofile:65536:65536"
+    volumes:
+      - "/opt/cr-range/wazuh/certs:/usr/share/wazuh-indexer/certs:ro"
+
+- name: Container Wazuh Dashboard
+  community.docker.docker_container:
+    name: cr-wazuh-dashboard
+    image: "{{ wazuh_dashboard_image }}"
+    state: started
+    restart_policy: unless-stopped
+    networks:
+      - name: "{{ wazuh_network }}"
+        ipv4_address: "10.10.50.12"
+    comparisons:
+      networks: strict
+    env:
+      INDEXER_URL: "https://10.10.50.11:9200"
+      WAZUH_API_URL: "https://{{ wazuh_ip }}"
+    volumes:
+      - "/opt/cr-range/wazuh/certs:/usr/share/wazuh-dashboard/certs:ro"

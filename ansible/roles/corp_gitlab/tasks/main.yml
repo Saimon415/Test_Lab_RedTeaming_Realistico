@@ -1,0 +1,52 @@
+---
+# GitLab CE: SCM + CI. Profilo RAM ridotto via GITLAB_OMNIBUS_CONFIG.
+# Boot lento (~3-5 min): la readiness attende /-/health con retry generosi.
+
+- name: Volumi persistenti di GitLab
+  community.docker.docker_volume:
+    name: "{{ item }}"
+  loop:
+    - "{{ gitlab_config_volume }}"
+    - "{{ gitlab_logs_volume }}"
+    - "{{ gitlab_data_volume }}"
+
+- name: Container GitLab CE
+  community.docker.docker_container:
+    name: "{{ gitlab_container }}"
+    image: "{{ gitlab_image }}"
+    state: started
+    restart_policy: unless-stopped
+    hostname: "gitlab.range.lab"
+    shm_size: "256m"
+    env:
+      GITLAB_OMNIBUS_CONFIG: >-
+        external_url '{{ gitlab_external_url }}';
+        gitlab_rails['initial_root_password']='{{ gitlab_root_password }}';
+        gitlab_rails['initial_shared_runners_registration_token']='{{ gitlab_runner_registration_token }}';
+        gitlab_rails['usage_ping_enabled']=false;
+        puma['worker_processes']={{ gitlab_puma_workers }};
+        sidekiq['max_concurrency']={{ gitlab_sidekiq_concurrency }};
+        prometheus_monitoring['enable']=false;
+        grafana['enable']=false;
+        registry['enable']=false;
+    volumes:
+      - "{{ gitlab_config_volume }}:/etc/gitlab"
+      - "{{ gitlab_logs_volume }}:/var/log/gitlab"
+      - "{{ gitlab_data_volume }}:/var/opt/gitlab"
+    networks:
+      - name: "{{ gitlab_network }}"
+        ipv4_address: "{{ gitlab_ip }}"
+    comparisons:
+      networks: strict
+
+- name: Attendi che GitLab sia healthy (boot lento, readiness non sleep)
+  ansible.builtin.uri:
+    url: "http://{{ gitlab_ip }}:{{ gitlab_http_port }}/-/health"
+    status_code: [200]
+  register: _gl
+  retries: 60
+  delay: 15
+  until: _gl.status == 200
+
+- name: Self-check (gate)
+  ansible.builtin.import_tasks: verify.yml

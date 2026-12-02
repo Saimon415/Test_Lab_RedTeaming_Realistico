@@ -1,0 +1,30 @@
+---
+# Self-check Falco + agent: regole valide (prova reale), servizi attivi, agent
+# registrato.
+
+- name: "verify: regole Falco del range valide (falco --validate)"
+  ansible.builtin.command:
+    cmd: "falco --validate {{ falco_rules_dir }}/range_rules.yaml"
+  register: _falco_val
+  changed_when: false
+  failed_when: _falco_val.rc != 0
+
+- name: "verify: servizio Falco attivo"
+  ansible.builtin.command:
+    cmd: "systemctl is-active {{ falco_service }}"
+  register: _falco_active
+  changed_when: false
+  failed_when: _falco_active.stdout.strip() != 'active'
+
+- name: "verify: wazuh-agent registrato (client.keys valorizzato)"
+  ansible.builtin.stat:
+    path: /var/ossec/etc/client.keys
+  register: _keys
+  failed_when: not _keys.stat.exists or _keys.stat.size == 0
+
+- name: "verify: wazuh-agent in esecuzione"
+  ansible.builtin.command:
+    cmd: /var/ossec/bin/wazuh-control status
+  register: _agent_status
+  changed_when: false
+  failed_when: "'wazuh-agentd is running' not in _agent_status.stdout"

@@ -1,0 +1,20 @@
+---
+# Bastion in DMZ: SSH raggiungibile solo dopo Single Packet Authorization
+# (fwknop). Immagine costruita dall'host; chiavi SPA generate a deploy (mai nel
+# repo). Idempotente, restart-safe, self-verifying.
+bastion_container: cr-bastion
+bastion_image: "cr-bastion:latest"
+bastion_build_context: "{{ playbook_dir }}/../../services/bastion"
+bastion_ip: "10.10.10.40"
+bastion_network: cr-dmz
+bastion_spa_port: "{{ fw_edge_spa_port | default(62201) }}"
+bastion_fw_access_timeout: 30
+
+# Pubblicazione sull'host (accesso diretto da LAN; in alternativa via VPN).
+bastion_ssh_publish: true
+bastion_publish_bind: ""
+
+bastion_state_dir: /opt/cr-range/bastion
+# Chiave PUBBLICA SSH autorizzata (operatore/attaccante). Da impostare: senza,
+# il login non è possibile. NON committare chiavi private nel repo.
+bastion_authorized_key: ""

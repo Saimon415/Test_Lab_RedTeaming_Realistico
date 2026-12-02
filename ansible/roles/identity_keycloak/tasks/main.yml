@@ -1,0 +1,55 @@
+---
+# Keycloak in dev mode con import del realm 'range'. Il volume dati rende
+# l'import eseguito una sola volta (restart-safe). Il JSON è validato prima
+# di essere montato (niente import rotto).
+
+- name: Volume dati Keycloak
+  community.docker.docker_volume:
+    name: "{{ kc_data_volume }}"
+
+- name: Directory di import del realm (su range_host)
+  ansible.builtin.file:
+    path: "{{ kc_import_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Render del realm (misconfig OIDC se range_vulns_enabled)
+  ansible.builtin.template:
+    src: realm-range.json.j2
+    dest: "{{ kc_import_dir }}/realm-range.json"
+    mode: "0644"
+    validate: python3 -m json.tool %s
+
+- name: Container Keycloak (dev mode, import realm)
+  community.docker.docker_container:
+    name: "{{ kc_container }}"
+    image: "{{ kc_image }}"
+    state: started
+    restart_policy: unless-stopped
+    command: ["start-dev", "--import-realm", "--http-port={{ kc_http_port }}"]
+    env:
+      KEYCLOAK_ADMIN: "{{ kc_admin_user }}"
+      KEYCLOAK_ADMIN_PASSWORD: "{{ kc_admin_password }}"
+      KC_HOSTNAME_STRICT: "false"
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY: "edge"
+    volumes:
+      - "{{ kc_data_volume }}:/opt/keycloak/data"
+      - "{{ kc_import_dir }}:/opt/keycloak/data/import:ro"
+    networks:
+      - name: "{{ kc_network }}"
+        ipv4_address: "{{ kc_ip }}"
+    comparisons:
+      networks: strict
+
+- name: Attendi il discovery OIDC del realm (readiness, non sleep)
+  ansible.builtin.uri:
+    url: "http://{{ kc_ip }}:{{ kc_http_port }}/realms/{{ kc_realm }}/.well-known/openid-configuration"
+    status_code: [200]
+  register: _kc_ready
+  retries: 60
+  delay: 5
+  until: _kc_ready.status == 200
+
+- name: Self-check (gate)
+  ansible.builtin.import_tasks: verify.yml

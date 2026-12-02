@@ -1,0 +1,14 @@
+---
+# Fase F — Perimetro edge, accesso e scoring CTF.
+#   - edge_proxy : reverse proxy TLS in DMZ (ingresso web del lab).
+#   - dmz_vpn    : VPN WireGuard (ingresso dell'attaccante nella rete del lab).
+#   - dmz_bastion: SSH di management dietro Single Packet Authorization (fwknop).
+#   - range_scoring: valori flag deployati per il grader + self-test.
+- name: Edge, accesso e scoring
+  hosts: range_host
+  gather_facts: false
+  roles:
+    - edge_proxy
+    - dmz_vpn
+    - dmz_bastion
+    - range_scoring

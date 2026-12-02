@@ -1,0 +1,17 @@
+---
+# Suricata in modalita' IDS sul perimetro. Sniffa il bridge Docker della DMZ
+# dall'host (network_mode host + AF_PACKET): un container normale non vedrebbe
+# il traffico degli altri sul bridge. EVE JSON finisce nella dir condivisa di
+# telemetria, da cui il Wazuh Manager lo ingerisce.
+suricata_image: "jasonish/suricata:7.0"
+suricata_container: cr-suricata
+
+# Rete da monitorare (nome della network Docker creata da Terraform).
+suricata_monitor_docker_net: cr-dmz
+
+# HOME_NET: tutti i segmenti del range.
+suricata_home_net: "[{{ segments.values() | join(',') }}]"
+
+# La dir di telemetria condivisa con Wazuh (host).
+suricata_log_dir: /opt/cr-range/telemetry/suricata
+suricata_conf_dir: /opt/cr-range/suricata

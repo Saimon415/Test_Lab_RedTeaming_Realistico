@@ -1,0 +1,19 @@
+---
+# Self-check Redis: porta su + PING funzionale (con auth se in modalità pulita).
+- name: "verify: redis-prod in ascolto"
+  ansible.builtin.include_role:
+    name: _common
+    tasks_from: assert_tcp.yml
+  vars:
+    assert_name: "redis-prod"
+    assert_host: "{{ redis_ip }}"
+    assert_port: 6379
+
+- name: "verify: Redis risponde PONG"
+  community.docker.docker_container_exec:
+    container: "{{ redis_container }}"
+    command: "{{ 'redis-cli ping' if range_vulns_enabled
+      else 'redis-cli -a ' ~ redis_password ~ ' ping' }}"
+  register: _redis_ping
+  changed_when: false
+  failed_when: "'PONG' not in _redis_ping.stdout"

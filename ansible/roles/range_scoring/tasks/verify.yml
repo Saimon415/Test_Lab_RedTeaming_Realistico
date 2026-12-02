@@ -1,0 +1,14 @@
+---
+# Prova il grader end-to-end con i valori deployati: registro + overrides
+# caricati, punteggio pieno sui flag canonici, dedup funzionante.
+- name: "verify: overrides.json valido (JSON)"
+  ansible.builtin.command:
+    cmd: "python3 -c 'import json,sys; json.load(open(sys.argv[1]))' {{ scoring_dir }}/overrides.json"
+  changed_when: false
+
+- name: "verify: grader --selftest (punteggio pieno sui flag deployati)"
+  ansible.builtin.command:
+    cmd: "python3 {{ scoring_src }}/grade.py --selftest --overrides {{ scoring_dir }}/overrides.json"
+  register: _grade_selftest
+  changed_when: false
+  failed_when: "'SELFTEST OK' not in _grade_selftest.stdout"

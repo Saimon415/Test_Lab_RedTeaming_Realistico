@@ -1,0 +1,14 @@
+ui = true
+disable_mlock = true
+
+storage "file" {
+  path = "/vault/data"
+}
+
+listener "tcp" {
+  address     = "0.0.0.0:{{ vault_port }}"
+  tls_disable = true
+}
+
+api_addr     = "{{ vault_addr }}"
+cluster_addr = "http://{{ vault_ip }}:8201"

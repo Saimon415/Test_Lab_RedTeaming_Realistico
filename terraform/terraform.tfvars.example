@@ -1,0 +1,13 @@
+# Copia in terraform.tfvars e adatta all'host. terraform.tfvars è gitignorato.
+
+docker_host  = "unix:///var/run/docker.sock"
+libvirt_uri  = "qemu:///system"
+libvirt_pool = "default"
+
+# Immagine base PRE-BAKED (qemu-guest-agent + python3 già installati).
+vm_base_image = "/var/lib/libvirt/images/debian-12-genericcloud-amd64.qcow2"
+
+domain = "range.lab"
+
+# Chiave pubblica usata da Ansible per entrare nelle VM (utente 'ansible').
+ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA... ansible@range"

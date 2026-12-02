@@ -1,0 +1,82 @@
+#!/usr/sbin/nft -f
+# === GENERATO DA ANSIBLE (ruolo fw_router) — NON modificare a mano ===
+# Perimetro (anti-scan) + segmentazione L3 del cyber range.
+
+flush ruleset
+
+# --- Variabili dei segmenti ---
+{% for name, cidr in fw_segments.items() %}
+define SEG_{{ name | upper }} = {{ cidr }}
+{% endfor %}
+define ALL_SEGMENTS = { {{ fw_segments.values() | join(', ') }} }
+
+table inet fw {
+
+    # IP che superano la soglia di scan: drop silenzioso, a tempo.
+    set scanners {
+        type ipv4_addr
+        flags dynamic, timeout
+        timeout {{ fw_scan_block_timeout }}
+    }
+
+    # ---------------- INPUT: hardening del perimetro ----------------
+    chain input {
+        type filter hook input priority filter; policy drop;
+
+        ct state established,related accept
+        ct state invalid drop
+        iif "lo" accept
+
+        # Ingresso pubblico del lab: SEMPRE aperto, PRIMA del ban. L'entrata
+        # (web edge) non deve mai essere vittima collaterale dello scan-ban:
+        # un attaccante bannato per scan rumoroso trova comunque la porta web.
+{% for p in fw_edge_open_tcp %}
+        tcp dport {{ p }} ct state new accept
+{% endfor %}
+
+        # Già schedati come scanner: fuori subito, in silenzio (sulle ALTRE porte).
+        ip saddr @scanners drop
+
+        # ICMP echo utile ma rate-limitato (niente mappatura veloce / flood).
+        ip protocol icmp icmp type echo-request limit rate 1/second accept
+
+        # Single Packet Authorization (fwknop): porta UDP "muta".
+        udp dport {{ fw_edge_spa_port }} accept
+
+        # Oltre questo punto resta solo traffico verso porte NON esposte:
+        # chi insiste con uno scan supera la soglia -> set scanners -> drop.
+        tcp flags syn ct state new add @scanners { ip saddr limit rate over {{ fw_scan_block_threshold }} } log prefix "fw scan-ban " drop
+
+        # Resto: drop silenzioso (policy). nmap vede 'filtered', non 'closed'.
+    }
+
+    # ---------------- FORWARD: segmentazione inter-segmento ----------------
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+
+        ct state established,related accept
+        ct state invalid drop
+
+        # Flussi consentiti dalla matrice (defaults/main.yml).
+{% for f in fw_allowed_flows %}
+        ip saddr $SEG_{{ f.from | upper }} ip daddr $SEG_{{ f.to | upper }} {{ f.proto }} dport {{ f.dport }} ct state new accept comment "{{ f.comment }}"
+{% endfor %}
+
+        # Ingresso pubblico del lab: chiunque (anche attaccante esterno/VPN, via
+        # porta pubblicata sull'host e DNAT) -> edge in DMZ sulle porte web.
+        # NB: da verificare l'interazione con le regole nft di Docker sull'host.
+        ip daddr {{ fw_edge_dmz_ip }} tcp dport { {{ fw_edge_open_tcp | join(', ') }} } ct state new accept comment "public edge"
+
+{% if not fw_allow_internet_egress %}
+        # Egress Internet negato: destinazioni fuori dai segmenti del lab.
+        ip daddr != $ALL_SEGMENTS log prefix "fw egress-drop " drop
+{% endif %}
+
+        # Inter-segmento non previsto: log + drop (alimenta la detection).
+        log prefix "fw forward-drop " drop
+    }
+
+    chain output {
+        type filter hook output priority filter; policy accept;
+    }
+}

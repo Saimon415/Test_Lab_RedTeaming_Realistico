@@ -1,0 +1,9 @@
+---
+# Self-check runner: 'gitlab-runner verify' conferma che il runner è vivo e
+# dialoga con GitLab (check funzionale, non solo "servizio up").
+- name: "verify: gitlab-runner registrato e raggiungibile da GitLab"
+  become: true
+  ansible.builtin.command: gitlab-runner verify
+  changed_when: false
+  register: _rv
+  failed_when: _rv.rc != 0

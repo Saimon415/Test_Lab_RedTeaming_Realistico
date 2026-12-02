@@ -1,0 +1,70 @@
+{# Realm 'range' per Keycloak. Le misconfig OIDC (chain B: SSO -> Vault) sono
+   attivate solo se range_vulns_enabled. Tutto emesso via to_json = JSON valido. #}
+{% set app_redirects = kc_app_redirect_uris + (['https://app.range.lab/*', '/*', 'http://localhost:*'] if range_vulns_enabled else []) %}
+{% set web_origins = ['*'] if range_vulns_enabled else ['+'] %}
+{% set app_mappers = [] %}
+{% if range_vulns_enabled %}
+{%   set _ = app_mappers.append({'name': 'vault-aud-confusion', 'protocol': 'openid-connect', 'protocolMapper': 'oidc-audience-mapper', 'config': {'included.client.audience': 'vault', 'access.token.claim': 'true', 'id.token.claim': 'false'}}) %}
+{% endif %}
+{% set users_list = [] %}
+{% for u in kc_users %}
+{%   set _ = users_list.append({'username': u.username, 'enabled': true, 'email': u.email, 'emailVerified': true, 'credentials': [{'type': 'password', 'value': u.password, 'temporary': false}], 'realmRoles': ['user', 'developer']}) %}
+{% endfor %}
+{
+  "realm": "{{ kc_realm }}",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "roles": { "realm": [ { "name": "user" }, { "name": "developer" }, { "name": "ops" } ] },
+  "users": {{ users_list | to_json }},
+  "clients": [
+    {
+      "clientId": "app-webapp",
+      "name": "Range SaaS Web App",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "{{ kc_app_secret }}",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": {{ app_redirects | to_json }},
+      "webOrigins": {{ web_origins | to_json }},
+      "fullScopeAllowed": {{ range_vulns_enabled | to_json }},
+      "protocolMappers": {{ app_mappers | to_json }}
+    },
+    {
+      "clientId": "vault",
+      "name": "HashiCorp Vault OIDC",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "{{ kc_vault_secret }}",
+      "standardFlowEnabled": true,
+      "redirectUris": {{ kc_vault_redirect_uris | to_json }},
+      "webOrigins": ["+"]
+    },
+    {
+      "clientId": "pipeline",
+      "name": "CI Pipeline (service account)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "{{ kc_pipeline_secret | default('lab-pipeline-secret-0001') }}",
+      "standardFlowEnabled": false,
+      "serviceAccountsEnabled": true
+    }{% if range_vulns_enabled %},
+    {
+      "clientId": "legacy-spa",
+      "name": "Legacy SPA (implicit flow)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "implicitFlowEnabled": true,
+      "standardFlowEnabled": true,
+      "redirectUris": ["https://app.range.lab/*", "http://localhost:*"],
+      "webOrigins": ["*"]
+    }{% endif %}
+
+  ]
+}

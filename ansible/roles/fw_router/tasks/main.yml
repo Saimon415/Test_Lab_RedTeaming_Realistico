@@ -1,0 +1,41 @@
+---
+# Perimetro + segmentazione L3 del range, via nftables sull'host.
+# Idempotente (template + service), restart-safe (service enabled + /etc/nftables.conf),
+# nessun errore ingoiato (validate sul template), auto-verificante (import verify).
+
+- name: Installa nftables
+  ansible.builtin.package:
+    name: nftables
+    state: present
+
+- name: Abilita l'IP forwarding (routing inter-segmento)
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_forward
+    value: "1"
+    state: present
+    sysctl_set: true
+    reload: true
+
+- name: Deploy del ruleset nftables
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    owner: root
+    group: root
+    mode: "0640"
+    # Il template viene validato PRIMA di sostituire il file: sintassi errata
+    # => task fallito, file invariato (principio 3, niente ruleset rotto in prod).
+    validate: "nft -c -f %s"
+  notify: reload nftables
+
+- name: Servizio nftables attivo e abilitato (persiste al restart)
+  ansible.builtin.service:
+    name: nftables
+    state: started
+    enabled: true
+
+- name: Applica subito le regole se il template è cambiato
+  ansible.builtin.meta: flush_handlers
+
+- name: Self-check del ruolo (gate)
+  ansible.builtin.import_tasks: verify.yml

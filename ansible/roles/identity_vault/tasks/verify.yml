@@ -1,0 +1,25 @@
+---
+# Self-check Vault: API su, inizializzato+unsealed, Root CA presente (crown jewel).
+- name: "verify: API Vault raggiungibile"
+  ansible.builtin.include_role:
+    name: _common
+    tasks_from: assert_tcp.yml
+  vars:
+    assert_name: "vault api"
+    assert_host: "{{ vault_ip }}"
+    assert_port: "{{ vault_port }}"
+
+- name: "verify: Vault inizializzato e non sigillato (health 200)"
+  ansible.builtin.uri:
+    url: "{{ vault_addr }}/v1/sys/health"
+    status_code: [200]
+  changed_when: false
+
+- name: "verify: Root CA presente e servita (crown jewel)"
+  ansible.builtin.uri:
+    url: "{{ vault_addr }}/v1/{{ vault_pki_mount }}/ca/pem"
+    status_code: [200]
+    return_content: true
+  register: _ca
+  changed_when: false
+  failed_when: "'BEGIN CERTIFICATE' not in _ca.content"

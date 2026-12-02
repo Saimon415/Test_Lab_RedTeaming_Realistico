@@ -1,0 +1,24 @@
+---
+# Registry Docker interno (immagini delle pipeline). HTTP in chiaro (lab).
+- name: Volume dati del registry
+  community.docker.docker_volume:
+    name: "{{ registry_data_volume }}"
+
+- name: Container registry
+  community.docker.docker_container:
+    name: "{{ registry_container }}"
+    image: "{{ registry_image }}"
+    state: started
+    restart_policy: unless-stopped
+    env:
+      REGISTRY_HTTP_ADDR: "0.0.0.0:{{ registry_port }}"
+    volumes:
+      - "{{ registry_data_volume }}:/var/lib/registry"
+    networks:
+      - name: "{{ registry_network }}"
+        ipv4_address: "{{ registry_ip }}"
+    comparisons:
+      networks: strict
+
+- name: Self-check (gate)
+  ansible.builtin.import_tasks: verify.yml

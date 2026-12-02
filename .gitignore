@@ -1,0 +1,44 @@
+# Terraform
+terraform/.terraform/
+terraform/.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+
+# Ansible
+*.retry
+ansible/vault_pass.txt
+ansible/.ansible_facts/
+
+# Segreti / credenziali (mai versionare)
+.env
+*.pem
+*.key
+!**/testdata/*.key
+secrets/
+flags/generated/
+
+# Artefatti VM / immagini
+*.qcow2
+*.img
+*.iso
+
+# Output di esercizio
+reports/*.pdf
+reports/*.html
+snapshots/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Binari compilati (prodotti dal build multi-stage)
+services/binaries/notesd
+services/binaries/cfgparse
+
+# OS / editor
+.DS_Store
+*.swp

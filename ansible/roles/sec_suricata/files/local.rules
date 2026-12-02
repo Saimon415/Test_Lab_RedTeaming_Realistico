@@ -1,0 +1,28 @@
+# Regole locali del range (SID >= 3100000). Coprono la kill chain A (exploit
+# web verso NebulaDocs) e alcuni indicatori trasversali. I SID 3100001-05 sono
+# referenziati dalla regola di correlazione Wazuh 100100.
+#
+# NB: sono regole didattiche, calibrate per scattare sui payload INTESI e non
+# sul traffico benigno (contribuiscono alla baseline falsi positivi).
+
+# --- Kill chain A: exploit applicativi web ---
+
+# SSTI (Jinja): payload con sintassi di template verso endpoint di rendering.
+alert http any any -> $HOME_NET any (msg:"RANGE KC-A SSTI Jinja template injection"; flow:to_server,established; http.uri; content:"/preview"; http.request_body; content:"{{"; content:"config"; distance:0; classtype:web-application-attack; metadata:mitre_technique T1190; sid:3100001; rev:1;)
+
+# LFI con bypass del filtro non ricorsivo (....// -> ../ dopo lo strip).
+alert http any any -> $HOME_NET any (msg:"RANGE KC-A LFI path traversal bypass (....//)"; flow:to_server,established; http.uri; content:"....//"; classtype:web-application-attack; metadata:mitre_technique T1083; sid:3100002; rev:1;)
+
+# SSRF verso l'endpoint metadata del cloud (169.254.169.254).
+alert http any any -> any any (msg:"RANGE KC-A SSRF to metadata endpoint 169.254.169.254"; flow:to_server,established; http.uri; content:"169.254.169.254"; nocase; classtype:web-application-attack; metadata:mitre_technique T1190; sid:3100003; rev:1;)
+
+# Deserializzazione insicura: magic byte del protocollo pickle in un upload.
+alert http any any -> $HOME_NET any (msg:"RANGE KC-A insecure deserialization (python pickle)"; flow:to_server,established; http.request_body; content:"|80 04 95|"; classtype:web-application-attack; metadata:mitre_technique T1059; sid:3100004; rev:1;)
+
+# IDOR / HTTP Parameter Pollution: parametro id duplicato nella query string.
+alert http any any -> $HOME_NET any (msg:"RANGE KC-A IDOR via HTTP parameter pollution (id duplicato)"; flow:to_server,established; http.uri; pcre:"/[?&]id=\d+.*[?&]id=\d+/"; classtype:web-application-attack; metadata:mitre_technique T1190; sid:3100005; rev:1;)
+
+# --- Indicatori trasversali ---
+
+# Scansione: tante connessioni rifiutate/aperte verso la DMZ in breve tempo.
+alert tcp any any -> $HOME_NET any (msg:"RANGE recon horizontal scan (soglia)"; flags:S; flow:to_server; threshold:type both, track by_src, count 30, seconds 10; classtype:attempted-recon; metadata:mitre_technique T1046; sid:3100010; rev:1;)

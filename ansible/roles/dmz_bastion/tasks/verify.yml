@@ -1,0 +1,41 @@
+---
+# Self-check bastion: container su, fwknopd e sshd attivi, access.conf montato.
+# NB: la prova end-to-end dello SPA (knock -> apertura 22) va fatta sull'host con
+# il client fwknop e la rc generata ({{ bastion_state_dir }}/fwknoprc).
+- name: "verify: container bastion in esecuzione"
+  community.docker.docker_container_info:
+    name: "{{ bastion_container }}"
+  register: _bastion_info
+  failed_when: not (_bastion_info.exists and _bastion_info.container.State.Running)
+
+- name: "verify: fwknopd (SPA) attivo"
+  community.docker.docker_container_exec:
+    container: "{{ bastion_container }}"
+    command: pgrep -x fwknopd
+  register: _fwknopd
+  changed_when: false
+  failed_when: _fwknopd.rc != 0
+
+- name: "verify: sshd attivo"
+  community.docker.docker_container_exec:
+    container: "{{ bastion_container }}"
+    command: pgrep -x sshd
+  register: _sshd
+  changed_when: false
+  failed_when: _sshd.rc != 0
+
+- name: "verify: access.conf fwknop montato"
+  community.docker.docker_container_exec:
+    container: "{{ bastion_container }}"
+    command: test -s /etc/fwknop/access.conf
+  register: _acc
+  changed_when: false
+  failed_when: _acc.rc != 0
+
+- name: "verify: la porta 22 è CHIUSA di default (si apre solo su SPA)"
+  community.docker.docker_container_exec:
+    container: "{{ bastion_container }}"
+    command: sh -c "iptables -S INPUT | grep -q 'policy DROP'"
+  register: _fwdef
+  changed_when: false
+  failed_when: _fwdef.rc != 0

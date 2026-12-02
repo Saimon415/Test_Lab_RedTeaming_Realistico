@@ -1,0 +1,64 @@
+---
+# HashiCorp Vault con storage su file (restart-safe). Init/unseal automatizzati
+# e persistiti su range_host (gitignored). Configura PKI root (crown jewel chain B),
+# KV e auth OIDC verso Keycloak.
+
+- name: Directory di config e secrets su range_host
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ vault_config_dir }}", mode: "0755" }
+    - { path: "{{ vault_secrets_dir }}", mode: "0700" }
+
+- name: Render della config Vault
+  ansible.builtin.template:
+    src: vault.hcl.j2
+    dest: "{{ vault_config_dir }}/vault.hcl"
+    mode: "0644"
+
+- name: Volume dati persistente di Vault
+  community.docker.docker_volume:
+    name: "{{ vault_data_volume }}"
+
+- name: Container Vault
+  community.docker.docker_container:
+    name: "{{ vault_container }}"
+    image: "{{ vault_image }}"
+    state: started
+    restart_policy: unless-stopped
+    command: ["server", "-config=/vault/config/vault.hcl"]
+    capabilities: ["IPC_LOCK"]
+    env:
+      VAULT_ADDR: "http://127.0.0.1:{{ vault_port }}"
+    volumes:
+      - "{{ vault_config_dir }}:/vault/config:ro"
+      - "{{ vault_data_volume }}:/vault/data"
+    networks:
+      - name: "{{ vault_network }}"
+        ipv4_address: "{{ vault_ip }}"
+    comparisons:
+      networks: strict
+
+- name: Attendi che l'API Vault risponda (anche sealed)
+  ansible.builtin.uri:
+    url: "{{ vault_addr }}/v1/sys/health"
+    status_code: [200, 429, 472, 473, 501, 503]
+  register: _vault_up
+  retries: 30
+  delay: 3
+  until: _vault_up.status is defined
+
+- name: Init + unseal (idempotente, restart-safe)
+  ansible.builtin.import_tasks: init.yml
+
+- name: Configurazione (PKI root, KV, OIDC, policy)
+  ansible.builtin.import_tasks: configure.yml
+
+- name: Vulnerabilità intenzionali (solo se abilitate)
+  ansible.builtin.import_tasks: vulns.yml
+  when: range_vulns_enabled | bool
+
+- name: Self-check (gate)
+  ansible.builtin.import_tasks: verify.yml

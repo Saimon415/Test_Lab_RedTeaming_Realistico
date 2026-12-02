@@ -1,0 +1,27 @@
+<!-- Config del wazuh-agent sulla VM k8s-node — generata da Ansible (sec_falco).
+     Spedisce gli alert Falco (JSON) al manager del range. -->
+<ossec_config>
+  <client>
+    <server>
+      <address>{{ wazuh_agent_manager }}</address>
+      <port>{{ wazuh_agent_port | default(1514) }}</port>
+      <protocol>tcp</protocol>
+    </server>
+    <config-profile>falco-vm</config-profile>
+    <notify_time>30</notify_time>
+    <time-reconnect>60</time-reconnect>
+    <auto_restart>yes</auto_restart>
+  </client>
+
+  <!-- Alert Falco in JSON. -->
+  <localfile>
+    <log_format>json</log_format>
+    <location>{{ falco_json_file }}</location>
+  </localfile>
+
+  <!-- Log di sistema della VM. -->
+  <localfile>
+    <log_format>syslog</log_format>
+    <location>/var/log/syslog</location>
+  </localfile>
+</ossec_config>

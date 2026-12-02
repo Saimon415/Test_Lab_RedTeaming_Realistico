@@ -1,0 +1,12 @@
+---
+# Sorgente del tar (su range_host = control node) e destinazioni sul nodo.
+k3s_image_tar_src: /opt/cyber-range/prod/orders-api.tar
+k3s_manifest_dir: /var/lib/cyber-range/k8s
+orders_image: "cr/orders-api:latest"
+
+# IP dei datastore (i pod li raggiungono via il nodo, regola fw prod->prod).
+pg_ip: "10.10.30.20"
+redis_ip: "10.10.30.21"
+
+# Crown jewel della chain C (Secret leggibile con la SA cluster-admin).
+flag_k8s: "{{ flag_k8s_secret | default('FLAG{k8s-rbac-cluster-admin}') }}"

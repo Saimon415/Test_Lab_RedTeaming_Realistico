@@ -1,0 +1,7 @@
+---
+registry_image: "registry:2"
+registry_container: cr-registry
+registry_ip: "10.10.20.12"
+registry_network: cr-corp
+registry_port: 5000
+registry_data_volume: registry-data

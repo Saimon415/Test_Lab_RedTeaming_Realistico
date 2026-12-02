@@ -1,0 +1,35 @@
+---
+# Matrice di detection: ogni sample d'attacco DEVE far scattare la regola
+# attesa; ogni sample benigno NON deve far scattare alcuna regola "attack".
+# Deterministico (solo logica delle regole), indipendente dallo stato infra.
+
+- name: "baseline — veri positivi (deve scattare la regola attesa)"
+  community.docker.docker_container_exec:
+    container: "{{ baseline_wazuh_container }}"
+    command: /var/ossec/bin/wazuh-logtest -v
+    stdin: "{{ item.log }}"
+    stdin_add_newline: true
+  loop: "{{ baseline_attack_samples }}"
+  loop_control:
+    label: "{{ item.name }} -> attesa {{ item.expect }}"
+  changed_when: false
+  register: _bl_tp
+  until: item.expect in _bl_tp.stdout
+  retries: 5
+  delay: 4
+  failed_when: item.expect not in _bl_tp.stdout
+
+- name: "baseline — falsi positivi (nessuna regola attack deve scattare)"
+  community.docker.docker_container_exec:
+    container: "{{ baseline_wazuh_container }}"
+    command: /var/ossec/bin/wazuh-logtest -v
+    stdin: "{{ item.log }}"
+    stdin_add_newline: true
+  loop: "{{ baseline_benign_samples }}"
+  loop_control:
+    label: "{{ item.name }}"
+  changed_when: false
+  register: _bl_fp
+  failed_when: >-
+    baseline_attack_rule_ids
+    | select('in', _bl_fp.stdout) | list | length > 0

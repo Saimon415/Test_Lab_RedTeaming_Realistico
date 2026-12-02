@@ -1,0 +1,20 @@
+---
+# Self-check GitLab: health endpoint + pagina di login raggiungibili.
+- name: "verify: GitLab health"
+  ansible.builtin.include_role:
+    name: _common
+    tasks_from: assert_http.yml
+  vars:
+    assert_name: "gitlab health"
+    assert_url: "http://{{ gitlab_ip }}:{{ gitlab_http_port }}/-/health"
+    assert_status: 200
+
+- name: "verify: pagina di login GitLab servita"
+  ansible.builtin.include_role:
+    name: _common
+    tasks_from: assert_http.yml
+  vars:
+    assert_name: "gitlab login"
+    assert_url: "http://{{ gitlab_ip }}:{{ gitlab_http_port }}/users/sign_in"
+    assert_status: 200
+    assert_contains: "GitLab"

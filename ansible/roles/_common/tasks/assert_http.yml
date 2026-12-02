@@ -1,0 +1,31 @@
+---
+# Assert riusabile: un endpoint HTTP(S) deve rispondere con lo status atteso.
+# Verifica FUNZIONALE (principio 4): non "il container è su" ma "risponde".
+# Uso:
+#   - ansible.builtin.include_role:
+#       name: _common
+#       tasks_from: assert_http.yml
+#     vars:
+#       assert_name: "webapp login"
+#       assert_url: "http://10.10.20.20/login"
+#       assert_status: 200           # opzionale, default 200
+#       assert_contains: "Sign in"   # opzionale: substring attesa nel body
+- name: "verify: {{ assert_name }} — {{ assert_url }} risponde {{ assert_status | default(200) }}"
+  ansible.builtin.uri:
+    url: "{{ assert_url }}"
+    method: "{{ assert_method | default('GET') }}"
+    status_code: "{{ assert_status | default(200) }}"
+    return_content: "{{ (assert_contains is defined) | bool }}"
+    validate_certs: "{{ assert_validate_certs | default(false) }}"
+    timeout: "{{ assert_timeout | default(30) }}"
+  register: _http_check
+  changed_when: false
+  retries: "{{ assert_retries | default(10) }}"
+  delay: "{{ assert_delay | default(6) }}"
+  until: _http_check.status == (assert_status | default(200) | int)
+
+- name: "verify: {{ assert_name }} — body contiene la stringa attesa"
+  ansible.builtin.assert:
+    that: "assert_contains in _http_check.content"
+    fail_msg: "atteso '{{ assert_contains }}' nel body di {{ assert_url }}"
+  when: assert_contains is defined

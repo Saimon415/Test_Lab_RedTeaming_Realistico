@@ -1,0 +1,17 @@
+---
+# Self-check NebulaDocs: pagina di login servita + API viva (401 senza token).
+- name: "verify: pagina di login NebulaDocs"
+  ansible.builtin.include_role:
+    name: _common
+    tasks_from: assert_http.yml
+  vars:
+    assert_name: "webapp login"
+    assert_url: "http://{{ webapp_ip }}:{{ webapp_port }}/login"
+    assert_status: 200
+    assert_contains: "NebulaDocs"
+
+- name: "verify: API richiede autenticazione (401 senza token)"
+  ansible.builtin.uri:
+    url: "http://{{ webapp_ip }}:{{ webapp_port }}/api/v1/documents"
+    status_code: [401]
+  changed_when: false

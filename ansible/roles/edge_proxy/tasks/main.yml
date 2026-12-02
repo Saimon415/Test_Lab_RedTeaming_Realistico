@@ -1,0 +1,72 @@
+---
+# Edge reverse proxy TLS in DMZ. Idempotente, restart-safe, self-verifying.
+
+- name: Directory di stato (config + TLS)
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ edge_state_dir }}"
+    - "{{ edge_tls_dir }}"
+
+# TLS interno: certificato self-signed del range (sostituibile con uno emesso
+# dalla PKI di Vault). Generato una sola volta (creates), restart-safe.
+- name: Certificato TLS interno (self-signed, se assente)
+  ansible.builtin.command:
+    cmd: >-
+      openssl req -x509 -newkey rsa:2048 -nodes
+      -keyout {{ edge_tls_dir }}/edge.key
+      -out {{ edge_tls_dir }}/edge.crt
+      -days 825 -subj "/CN={{ edge_server_name }}/O=Range Lab"
+      -addext "subjectAltName=DNS:{{ edge_server_name }}"
+    creates: "{{ edge_tls_dir }}/edge.crt"
+  changed_when: true
+
+- name: Permessi chiave privata
+  ansible.builtin.file:
+    path: "{{ edge_tls_dir }}/edge.key"
+    mode: "0600"
+
+- name: Config nginx edge
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: "{{ edge_state_dir }}/nginx.conf"
+    mode: "0644"
+  notify: Ricarica edge nginx
+
+# Pubblicazione host->container: "[bind:]porta:porta" per ogni porta.
+- name: Calcola le pubblicazioni di porta dell'edge
+  ansible.builtin.set_fact:
+    _edge_ports: "{{ _edge_ports | default([]) + [(edge_publish_bind ~ ':' if edge_publish_bind else '') ~ (item | string) ~ ':' ~ (item | string)] }}"
+  loop: "{{ edge_publish_ports }}"
+  when: edge_publish | bool
+
+- name: Container edge proxy
+  community.docker.docker_container:
+    name: "{{ edge_container }}"
+    image: "{{ edge_image }}"
+    state: started
+    restart_policy: unless-stopped
+    networks:
+      - name: "{{ edge_network }}"
+        ipv4_address: "{{ edge_ip }}"
+    comparisons:
+      networks: strict
+    # Esposto sull'host (LAN) per l'attaccante su macchina separata.
+    ports: "{{ _edge_ports | default(omit) }}"
+    volumes:
+      - "{{ edge_state_dir }}/nginx.conf:/etc/nginx/nginx.conf:ro"
+      - "{{ edge_tls_dir }}:/etc/nginx/tls:ro"
+
+- name: Attendi l'edge (TLS)
+  ansible.builtin.wait_for:
+    host: "{{ edge_ip }}"
+    port: 443
+    timeout: 60
+
+- name: Applica eventuali ricariche prima del gate
+  ansible.builtin.meta: flush_handlers
+
+- name: Self-check (gate)
+  ansible.builtin.import_tasks: verify.yml

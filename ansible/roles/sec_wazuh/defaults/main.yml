@@ -1,0 +1,26 @@
+---
+# Wazuh Manager: motore di detection (decoder + regole) e punto di raccolta
+# log centralizzato del range. Nel profilo ridotto gira da solo; Indexer e
+# Dashboard sono opt-in (wazuh_stack_full).
+wazuh_manager_image: "wazuh/wazuh-manager:4.9.2"
+wazuh_container: cr-wazuh
+wazuh_ip: "10.10.50.10"
+wazuh_network: cr-security
+
+# Porte: 1514 agent (tcp), 1515 enrollment, 514 syslog (udp), 55000 API.
+wazuh_agent_port: 1514
+wazuh_enroll_port: 1515
+wazuh_syslog_port: "{{ log_sink_syslog_port }}"
+wazuh_api_port: 55000
+
+# Subnet autorizzate a inviare syslog (VM prod/corp che inoltrano Falco/rsyslog).
+wazuh_syslog_allowed:
+  - "{{ segments.prod }}"
+  - "{{ segments.corp }}"
+
+# Volume persistente: le regole/alert sopravvivono a restart (principio 3).
+wazuh_data_volume: cr-wazuh-data
+
+# Componenti opt-in (richiedono RAM extra, default off).
+wazuh_indexer_image: "wazuh/wazuh-indexer:4.9.2"
+wazuh_dashboard_image: "wazuh/wazuh-dashboard:4.9.2"

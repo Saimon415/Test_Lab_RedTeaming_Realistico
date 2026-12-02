@@ -1,0 +1,15 @@
+---
+# VPN gateway in DMZ: fa entrare l'attaccante (da una macchina separata) nella
+# rete del lab. WireGuard. I peer raggiungono la DMZ e da lì pivotano secondo la
+# matrice del firewall. La porta UDP è pubblicata sull'host (come l'edge).
+vpn_container: cr-vpn-gw
+# NB: pinnare un tag specifico in produzione per riproducibilità.
+vpn_image: "lscr.io/linuxserver/wireguard:latest"
+vpn_ip: "10.10.10.30"
+vpn_network: cr-dmz
+vpn_listen_port: 51820
+vpn_publish_bind: ""          # IP LAN dell'host ("" = tutte le interfacce)
+vpn_peers: 2                  # numero di config peer generate
+vpn_server_url: "auto"        # endpoint annunciato ai peer
+vpn_allowed_ips: "10.10.10.0/24"   # i peer raggiungono la DMZ (poi pivot via matrice)
+vpn_state_dir: /opt/cr-range/vpn

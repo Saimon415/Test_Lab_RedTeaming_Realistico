@@ -1,0 +1,59 @@
+---
+# Segmenti (coerenti con group_vars/all.yml e Terraform).
+fw_segments:
+  dmz: "10.10.10.0/24"
+  corp: "10.10.20.0/24"
+  prod: "10.10.30.0/24"
+  identity: "10.10.40.0/24"
+  security: "10.10.50.0/24"
+
+# Matrice dei flussi inter-segmento consentiti. Tutto il resto = log + DROP.
+# Modella il minimo necessario affinché le kill chain siano percorribili ma
+# la segmentazione resti reale (il Red Team deve "guadagnarsi" il movimento).
+fw_allowed_flows:
+  # Perimetro -> Corporate (ingresso applicativo)
+  - { from: dmz, to: corp, proto: tcp, dport: 443, comment: "edge-proxy -> gitlab/webapp https" }
+  - { from: dmz, to: corp, proto: tcp, dport: 80, comment: "edge-proxy -> webapp http" }
+  # Corporate -> Identity (auth)
+  - { from: corp, to: identity, proto: tcp, dport: 389, comment: "ldap" }
+  - { from: corp, to: identity, proto: tcp, dport: 636, comment: "ldaps" }
+  - { from: corp, to: identity, proto: tcp, dport: 88, comment: "kerberos" }
+  - { from: corp, to: identity, proto: tcp, dport: 8200, comment: "vault" }
+  # Corporate (CI) -> Production (deploy)
+  - { from: corp, to: prod, proto: tcp, dport: 6443, comment: "ci -> k8s api" }
+  # Production -> Identity (workload identity)
+  - { from: prod, to: identity, proto: tcp, dport: 8200, comment: "workload -> vault" }
+  # Production interna (app -> datastore)
+  - { from: prod, to: prod, proto: tcp, dport: 5432, comment: "app -> postgres" }
+  - { from: prod, to: prod, proto: tcp, dport: 6379, comment: "app -> redis" }
+  # Telemetria: tutti i segmenti SPINGONO verso Security (log/eventi).
+  # 1514 = canale eventi dell'agent; 1515 = enrollment (agent-auth) idempotente.
+  - { from: dmz, to: security, proto: tcp, dport: 1514, comment: "wazuh agent" }
+  - { from: corp, to: security, proto: tcp, dport: 1514, comment: "wazuh agent" }
+  - { from: prod, to: security, proto: tcp, dport: 1514, comment: "wazuh agent" }
+  - { from: identity, to: security, proto: tcp, dport: 1514, comment: "wazuh agent" }
+  - { from: dmz, to: security, proto: tcp, dport: 1515, comment: "wazuh enroll" }
+  - { from: corp, to: security, proto: tcp, dport: 1515, comment: "wazuh enroll" }
+  - { from: prod, to: security, proto: tcp, dport: 1515, comment: "wazuh enroll" }
+  - { from: identity, to: security, proto: tcp, dport: 1515, comment: "wazuh enroll" }
+
+# Egress verso Internet: negato ovunque (lab isolato).
+fw_allow_internet_egress: false
+
+# --- Hardening del perimetro (anti-scan nmap dall'esterno) ---
+# Solo l'edge-proxy è esposto in chiaro; il resto è drop silenzioso.
+# 80 reindirizza a 443 (HSTS), 443 è l'ingresso reale del lab.
+fw_edge_open_tcp: [80, 443]
+# IP dell'edge in DMZ: destinazione pubblica consentita nella forward chain
+# (ingresso del lab raggiungibile anche da attaccante esterno/VPN).
+fw_edge_dmz_ip: "10.10.10.10"
+# SSH al bastion è chiuso finché la Single Packet Authorization (fwknop)
+# non apre dinamicamente la porta. La porta SPA non risponde (knock silenzioso).
+fw_edge_spa_port: 62201
+# Chi supera questa soglia di nuove connessioni verso porte non aperte
+# finisce nel set dinamico 'scanners' e viene droppato in silenzio.
+# NB: l'ingresso pubblico (fw_edge_open_tcp) è accettato PRIMA del ban, quindi
+# un attaccante bannato per scan rumoroso non perde comunque la web di ingresso.
+fw_scan_block_threshold: "10/minute"
+# Timeout del ban: volutamente breve per un esercizio a tempo (tunable).
+fw_scan_block_timeout: "15m"

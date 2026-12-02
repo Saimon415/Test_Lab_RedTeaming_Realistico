@@ -1,0 +1,88 @@
+---
+# Bastion DMZ con SSH dietro SPA (fwknop). Chiavi generate a deploy e tenute
+# fuori dal repo. Idempotente, restart-safe, self-verifying.
+
+- name: Directory di stato del bastion
+  ansible.builtin.file:
+    path: "{{ bastion_state_dir }}"
+    state: directory
+    mode: "0750"
+
+- name: Genera la chiave SPA AES (se assente)
+  ansible.builtin.shell:
+    cmd: "openssl rand -base64 32 > {{ bastion_state_dir }}/spa.key"
+    creates: "{{ bastion_state_dir }}/spa.key"
+
+- name: Genera la chiave SPA HMAC (se assente)
+  ansible.builtin.shell:
+    cmd: "openssl rand -base64 48 > {{ bastion_state_dir }}/spa.hmac"
+    creates: "{{ bastion_state_dir }}/spa.hmac"
+
+- name: Leggi le chiavi SPA
+  ansible.builtin.slurp:
+    src: "{{ bastion_state_dir }}/{{ item }}"
+  register: _spa_keys
+  loop:
+    - spa.key
+    - spa.hmac
+
+- name: Fissa le chiavi SPA come fact (fuori dal repo)
+  ansible.builtin.set_fact:
+    _bastion_key_b64: "{{ (_spa_keys.results[0].content | b64decode) | trim }}"
+    _bastion_hmac_b64: "{{ (_spa_keys.results[1].content | b64decode) | trim }}"
+
+- name: Build dell'immagine del bastion (sull'host, che ha egress)
+  community.docker.docker_image:
+    name: "{{ bastion_image }}"
+    source: build
+    build:
+      path: "{{ bastion_build_context }}"
+    state: present
+    force_source: false
+
+- name: Config fwknopd (access.conf) e rc client
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ bastion_state_dir }}/{{ item.dest }}"
+    mode: "0640"
+  loop:
+    - { src: access.conf.j2, dest: access.conf }
+    - { src: fwknoprc.j2, dest: fwknoprc }
+
+- name: Chiave pubblica autorizzata (file sempre presente; vuoto se non fornita)
+  ansible.builtin.copy:
+    content: "{{ (bastion_authorized_key ~ '\n') if (bastion_authorized_key | length > 0) else '' }}"
+    dest: "{{ bastion_state_dir }}/authorized_keys"
+    mode: "0644"
+
+- name: Prefisso di bind per le pubblicazioni host
+  ansible.builtin.set_fact:
+    _bind: "{{ bastion_publish_bind ~ ':' if bastion_publish_bind else '' }}"
+
+- name: Pubblicazione porte del bastion sull'host
+  ansible.builtin.set_fact:
+    _bastion_ssh_port: "{{ _bind }}22:22"
+    _bastion_spa_pub: "{{ _bind }}{{ bastion_spa_port }}:{{ bastion_spa_port }}/udp"
+
+- name: Container bastion
+  community.docker.docker_container:
+    name: "{{ bastion_container }}"
+    image: "{{ bastion_image }}"
+    state: started
+    restart_policy: unless-stopped
+    capabilities:
+      - NET_ADMIN
+    env:
+      SPA_PORT: "{{ bastion_spa_port | string }}"
+    networks:
+      - name: "{{ bastion_network }}"
+        ipv4_address: "{{ bastion_ip }}"
+    comparisons:
+      networks: strict
+    ports: "{{ ([_bastion_ssh_port, _bastion_spa_pub] if (bastion_ssh_publish | bool) else [_bastion_spa_pub]) }}"
+    volumes:
+      - "{{ bastion_state_dir }}/access.conf:/etc/fwknop/access.conf:ro"
+      - "{{ bastion_state_dir }}/authorized_keys:/home/ranger/.ssh/authorized_keys:ro"
+
+- name: Self-check (gate)
+  ansible.builtin.import_tasks: verify.yml

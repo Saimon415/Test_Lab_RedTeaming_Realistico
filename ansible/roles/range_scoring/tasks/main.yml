@@ -1,0 +1,15 @@
+---
+- name: Directory di scoring su host
+  ansible.builtin.file:
+    path: "{{ scoring_dir }}"
+    state: directory
+    mode: "0750"
+
+- name: Valori dei flag deployati per il grader (overrides.json)
+  ansible.builtin.template:
+    src: overrides.json.j2
+    dest: "{{ scoring_dir }}/overrides.json"
+    mode: "0640"
+
+- name: Self-check (gate)
+  ansible.builtin.import_tasks: verify.yml

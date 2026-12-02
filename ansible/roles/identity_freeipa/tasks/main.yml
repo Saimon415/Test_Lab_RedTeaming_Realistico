@@ -1,0 +1,57 @@
+---
+# FreeIPA: Kerberos (RANGE.LAB) + LDAP + DNS integrato + CA del dominio.
+# L'immagine ufficiale è restart-safe: al primo avvio installa in /data,
+# ai riavvii successivi rileva l'installazione e riparte (idempotente).
+
+- name: Volume dati persistente di FreeIPA
+  community.docker.docker_volume:
+    name: "{{ ipa_data_volume }}"
+
+- name: Container FreeIPA
+  community.docker.docker_container:
+    name: "{{ ipa_container }}"
+    image: "{{ ipa_image }}"
+    state: started
+    restart_policy: unless-stopped
+    hostname: "{{ ipa_hostname }}"
+    # Requisiti dell'immagine ufficiale (systemd dentro container).
+    cgroupns_mode: host
+    security_opts: ["seccomp=unconfined"]
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "0"
+    capabilities: ["SYS_ADMIN", "SYS_TIME", "NET_ADMIN"]
+    volumes:
+      - "{{ ipa_data_volume }}:/data:Z"
+      - "/sys/fs/cgroup:/sys/fs/cgroup:rw"
+    tmpfs: ["/run", "/tmp"]
+    env:
+      IPA_SERVER_HOSTNAME: "{{ ipa_hostname }}"
+      IPA_SERVER_INSTALL_OPTS: >-
+        --unattended --realm={{ ipa_realm }} --domain={{ ipa_domain }}
+        --ds-password={{ ipa_dm_password }} --admin-password={{ ipa_admin_password }}
+        --setup-dns --no-forwarders --no-ntp --no-host-dns
+    networks:
+      - name: "{{ ipa_network }}"
+        ipv4_address: "{{ ipa_ip }}"
+    comparisons:
+      networks: strict
+
+- name: Attendi che l'API IPA sia pronta (readiness, non sleep)
+  ansible.builtin.uri:
+    url: "https://{{ ipa_ip }}/ipa/config/ca.crt"
+    validate_certs: false
+    status_code: [200]
+  register: _ipa_ready
+  retries: 60
+  delay: 10
+  until: _ipa_ready.status == 200
+
+- name: Configurazione del dominio (gruppi, utenti, servizi, HBAC/sudo)
+  ansible.builtin.import_tasks: configure.yml
+
+- name: Vulnerabilità intenzionali (solo se abilitate)
+  ansible.builtin.import_tasks: vulns.yml
+  when: range_vulns_enabled | bool
+
+- name: Self-check (gate)
+  ansible.builtin.import_tasks: verify.yml

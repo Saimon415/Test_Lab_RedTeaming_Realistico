@@ -1,0 +1,10 @@
+---
+# Self-check registry: l'API v2 risponde.
+- name: "verify: registry API v2"
+  ansible.builtin.include_role:
+    name: _common
+    tasks_from: assert_http.yml
+  vars:
+    assert_name: "registry v2"
+    assert_url: "http://{{ registry_ip }}:{{ registry_port }}/v2/"
+    assert_status: 200

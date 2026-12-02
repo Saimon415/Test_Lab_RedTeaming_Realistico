@@ -1,0 +1,30 @@
+---
+# Edge reverse proxy (DMZ): unico servizio esposto in chiaro verso l'esterno,
+# fronteggia la webapp NebulaDocs con TLS interno e header di sicurezza.
+edge_container: cr-edge-proxy
+edge_image: "nginx:1.27-alpine"
+edge_ip: "10.10.10.10"
+edge_network: cr-dmz
+edge_server_name: "nebuladocs.range.lab"
+
+# Upstream applicativo (webapp in DMZ). Override se cambiano i default di
+# corp_webapp.
+edge_upstream_host: "10.10.10.20"
+edge_upstream_port: 8000
+
+# Stato su host.
+edge_state_dir: /opt/cr-range/edge
+edge_tls_dir: /opt/cr-range/edge/tls
+
+# Rate limit (anti brute-force/scraping): richieste al secondo per IP.
+edge_rate_rps: 20
+edge_rate_burst: 40
+
+# Pubblicazione sull'host: rende l'edge raggiungibile da un attaccante su una
+# macchina SEPARATA della LAN (topologia host-lab + PC attaccante).
+#   edge_publish      : on/off della pubblicazione.
+#   edge_publish_bind : IP LAN dell'host su cui pubblicare ("" = tutte le iface).
+#   edge_publish_ports: porte da pubblicare host->container.
+edge_publish: true
+edge_publish_bind: ""
+edge_publish_ports: [80, 443]

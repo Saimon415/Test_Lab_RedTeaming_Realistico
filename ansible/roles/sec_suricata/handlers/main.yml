@@ -1,0 +1,6 @@
+---
+- name: Riavvia suricata
+  community.docker.docker_container:
+    name: "{{ suricata_container }}"
+    state: started
+    restart: true

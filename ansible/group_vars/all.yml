@@ -1,0 +1,35 @@
+---
+# Variabili globali del range.
+range_domain: range.lab
+range_realm: RANGE.LAB
+
+# I 5 segmenti (fonte di verità condivisa con Terraform/networks.tf).
+segments:
+  dmz: "10.10.10.0/24"
+  corp: "10.10.20.0/24"
+  prod: "10.10.30.0/24"
+  identity: "10.10.40.0/24"
+  security: "10.10.50.0/24"
+
+# Toggle globale: inserimento delle vulnerabilità.
+# false => infra "pulita" (utile per baseline detection / test falsi positivi).
+range_vulns_enabled: true
+
+# Motore container: il lab è supportato su Docker Engine reale (rootful). Con
+# Podman cambiano rete (netavark), porte privilegiate e superficie di escape.
+# true => procede comunque su Podman a proprio rischio (vedi README).
+range_allow_podman: false
+
+# Centralizzazione log append-only: sconfigge il "covering tracks" locale
+# (T1070). Gli agenti spediscono qui; la copia centrale è immutabile.
+log_sink_host: "10.10.50.10" # wazuh
+log_sink_port: 1514
+
+# --- Fase E: telemetria / blue team ---
+# Profilo RAM RIDOTTO (server singolo, budget ~18-20 GB): di default gira solo
+# il Wazuh Manager (motore di detection + ricezione agent/syslog). L'Indexer e
+# la Dashboard (OpenSearch, ~5 GB) sono OPT-IN per non sforare la RAM.
+telemetry_enabled: true
+wazuh_stack_full: false # true => aggiunge Wazuh Indexer + Dashboard (+~5 GB)
+# Porta syslog del manager (riceve gli alert Falco inoltrati dalle VM).
+log_sink_syslog_port: 514

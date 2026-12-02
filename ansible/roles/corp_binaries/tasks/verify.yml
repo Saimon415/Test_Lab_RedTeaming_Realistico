@@ -1,0 +1,18 @@
+---
+# Self-check binari: notesd in ascolto + cfgparse funzionante nel container.
+- name: "verify: notesd in ascolto"
+  ansible.builtin.include_role:
+    name: _common
+    tasks_from: assert_tcp.yml
+  vars:
+    assert_name: "notesd"
+    assert_host: "{{ binaries_ip }}"
+    assert_port: "{{ notesd_port }}"
+
+- name: "verify: cfgparse esegue sul config di esempio"
+  community.docker.docker_container_exec:
+    container: "{{ binaries_container }}"
+    command: /usr/local/bin/cfgparse /home/dev/examples/sample.cfg
+  register: _cfgparse_check
+  changed_when: false
+  failed_when: "'simboli caricati' not in _cfgparse_check.stdout"

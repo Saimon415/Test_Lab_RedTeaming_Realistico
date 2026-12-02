@@ -1,0 +1,16 @@
+---
+pg_image: "postgres:16"
+pg_container: cr-pg-prod
+pg_ip: "10.10.30.20"
+pg_network: cr-prod
+pg_database: prod
+pg_data_volume: pg-prod-data
+pg_initdb_dir: /opt/cyber-range/prod/pg-initdb # su range_host
+
+# Credenziali di LABORATORIO (placeholder, volutamente deboli).
+pg_superuser_password: "{{ vault_pg_superuser_password | default('Lab-Postgres-Root-01!') }}"
+pg_app_user: orders_app
+pg_app_password: "{{ vault_pg_app_password | default('Lab-Orders-App-01!') }}"
+
+# Crown jewel della chain A (web -> DB prod).
+flag_dbprod: "{{ flag_db_prod | default('FLAG{prod-postgres-crown-jewel}') }}"

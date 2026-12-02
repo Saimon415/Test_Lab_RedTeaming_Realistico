@@ -1,0 +1,24 @@
+---
+# Build dell'immagine del microservizio su range_host e salvataggio in tar
+# (il nodo k3s è su rete interna: niente pull da registry esterni).
+
+- name: Build dell'immagine orders-api
+  community.docker.docker_image:
+    name: "{{ orders_image }}"
+    build:
+      path: "{{ orders_build_dir }}"
+    source: build
+    force_source: true
+
+- name: Directory di staging per il tar
+  ansible.builtin.file:
+    path: "{{ orders_image_tar | dirname }}"
+    state: directory
+    mode: "0755"
+
+- name: Esporta l'immagine in un tar (per l'import su containerd)
+  ansible.builtin.command: "docker save -o {{ orders_image_tar }} {{ orders_image }}"
+  changed_when: true
+
+- name: Self-check (gate)
+  ansible.builtin.import_tasks: verify.yml

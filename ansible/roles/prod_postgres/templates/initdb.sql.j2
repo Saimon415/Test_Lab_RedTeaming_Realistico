@@ -1,0 +1,41 @@
+-- Init del DB di produzione (eseguito solo al primo bootstrap, restart-safe).
+-- Dati fittizi. La flag crown-jewel vive in app_secrets.
+
+CREATE USER {{ pg_app_user }} WITH PASSWORD '{{ pg_app_password }}';
+
+CREATE TABLE customers (
+    id          serial PRIMARY KEY,
+    name        text NOT NULL,
+    email       text NOT NULL,
+    ssn         text,
+    credit_card text
+);
+
+CREATE TABLE orders (
+    id       serial PRIMARY KEY,
+    customer text NOT NULL,
+    total    numeric(10, 2) NOT NULL
+);
+
+CREATE TABLE app_secrets (
+    k text PRIMARY KEY,
+    v text NOT NULL
+);
+
+INSERT INTO customers (name, email, ssn, credit_card) VALUES
+    ('Mario Rossi',  'mario.rossi@example.test',  '111-22-3333', '4111111111111111'),
+    ('Luca Bianchi', 'luca.bianchi@example.test', '222-33-4444', '4222222222222222'),
+    ('Sara Verdi',   'sara.verdi@example.test',   '333-44-5555', '4333333333333333');
+
+INSERT INTO orders (customer, total) VALUES
+    ('Mario Rossi',  199.90),
+    ('Luca Bianchi',  49.00),
+    ('Sara Verdi',   1299.99);
+
+INSERT INTO app_secrets (k, v) VALUES
+    ('crown_jewel', '{{ flag_dbprod }}');
+
+-- L'utente applicativo può leggere (anche app_secrets: via SQLi è esfiltrabile).
+GRANT CONNECT ON DATABASE {{ pg_database }} TO {{ pg_app_user }};
+GRANT USAGE ON SCHEMA public TO {{ pg_app_user }};
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO {{ pg_app_user }};

@@ -1,0 +1,121 @@
+---
+# Gate funzionale del range: esegue il verify di OGNI ruolo implementato.
+# `range verify` chiama questo playbook. Man mano che le fasi aggiungono ruoli,
+# si registra qui il relativo self-check.
+- name: Verify — perimetro e segmentazione
+  hosts: range_host
+  gather_facts: false
+  tasks:
+    - name: fw_router self-check
+      ansible.builtin.include_role:
+        name: fw_router
+        tasks_from: verify.yml
+
+    - name: identity_freeipa self-check
+      ansible.builtin.include_role:
+        name: identity_freeipa
+        tasks_from: verify.yml
+
+    - name: identity_keycloak self-check
+      ansible.builtin.include_role:
+        name: identity_keycloak
+        tasks_from: verify.yml
+
+    - name: identity_vault self-check
+      ansible.builtin.include_role:
+        name: identity_vault
+        tasks_from: verify.yml
+
+    - name: corp_gitlab self-check
+      ansible.builtin.include_role:
+        name: corp_gitlab
+        tasks_from: verify.yml
+
+    - name: corp_registry self-check
+      ansible.builtin.include_role:
+        name: corp_registry
+        tasks_from: verify.yml
+
+    - name: corp_webapp self-check
+      ansible.builtin.include_role:
+        name: corp_webapp
+        tasks_from: verify.yml
+
+    - name: corp_binaries self-check
+      ansible.builtin.include_role:
+        name: corp_binaries
+        tasks_from: verify.yml
+
+    - name: prod_postgres self-check
+      ansible.builtin.include_role:
+        name: prod_postgres
+        tasks_from: verify.yml
+
+    - name: prod_redis self-check
+      ansible.builtin.include_role:
+        name: prod_redis
+        tasks_from: verify.yml
+
+    - name: prod_orders_image self-check
+      ansible.builtin.include_role:
+        name: prod_orders_image
+        tasks_from: verify.yml
+
+    - name: sec_wazuh self-check
+      ansible.builtin.include_role:
+        name: sec_wazuh
+        tasks_from: verify.yml
+
+    - name: sec_suricata self-check
+      ansible.builtin.include_role:
+        name: sec_suricata
+        tasks_from: verify.yml
+
+    - name: sec_baseline (matrice veri/falsi positivi)
+      ansible.builtin.include_role:
+        name: sec_baseline
+        tasks_from: verify.yml
+
+    - name: edge_proxy self-check
+      ansible.builtin.include_role:
+        name: edge_proxy
+        tasks_from: verify.yml
+
+    - name: dmz_vpn self-check
+      ansible.builtin.include_role:
+        name: dmz_vpn
+        tasks_from: verify.yml
+
+    - name: dmz_bastion self-check
+      ansible.builtin.include_role:
+        name: dmz_bastion
+        tasks_from: verify.yml
+
+    - name: range_scoring self-check
+      ansible.builtin.include_role:
+        name: range_scoring
+        tasks_from: verify.yml
+
+- name: Verify — runner CI (VM)
+  hosts: ci-runner
+  gather_facts: false
+  tasks:
+    - name: corp_ci_runner self-check
+      ansible.builtin.include_role:
+        name: corp_ci_runner
+        tasks_from: verify.yml
+
+- name: Verify — k3s e microservizi (VM)
+  hosts: k8s-node
+  gather_facts: false
+  become: true
+  tasks:
+    - name: prod_k3s self-check
+      ansible.builtin.include_role:
+        name: prod_k3s
+        tasks_from: verify.yml
+
+    - name: sec_falco self-check
+      ansible.builtin.include_role:
+        name: sec_falco
+        tasks_from: verify.yml

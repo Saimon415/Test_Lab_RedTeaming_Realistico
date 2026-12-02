@@ -1,0 +1,49 @@
+---
+# VPN gateway WireGuard in DMZ. Idempotente, restart-safe, self-verifying.
+
+- name: Directory di stato VPN (config e peer generati)
+  ansible.builtin.file:
+    path: "{{ vpn_state_dir }}"
+    state: directory
+    mode: "0750"
+
+- name: Pubblicazione porta WireGuard sull'host
+  ansible.builtin.set_fact:
+    _vpn_port: "{{ (vpn_publish_bind ~ ':' if vpn_publish_bind else '') ~ vpn_listen_port ~ ':' ~ vpn_listen_port ~ '/udp' }}"
+
+- name: Container VPN gateway (WireGuard)
+  community.docker.docker_container:
+    name: "{{ vpn_container }}"
+    image: "{{ vpn_image }}"
+    state: started
+    restart_policy: unless-stopped
+    capabilities:
+      - NET_ADMIN
+      - SYS_MODULE
+    sysctls:
+      net.ipv4.ip_forward: "1"
+    env:
+      SERVERPORT: "{{ vpn_listen_port | string }}"
+      SERVERURL: "{{ vpn_server_url }}"
+      PEERS: "{{ vpn_peers | string }}"
+      ALLOWEDIPS: "{{ vpn_allowed_ips }}"
+      PUID: "1000"
+      PGID: "1000"
+    networks:
+      - name: "{{ vpn_network }}"
+        ipv4_address: "{{ vpn_ip }}"
+    comparisons:
+      networks: strict
+    ports:
+      - "{{ _vpn_port }}"
+    volumes:
+      - "{{ vpn_state_dir }}:/config"
+      - "/lib/modules:/lib/modules:ro"
+
+- name: Attendi la generazione della config del server WireGuard
+  ansible.builtin.wait_for:
+    path: "{{ vpn_state_dir }}/wg_confs/wg0.conf"
+    timeout: 60
+
+- name: Self-check (gate)
+  ansible.builtin.import_tasks: verify.yml

@@ -1,0 +1,5 @@
+---
+orders_image: "cr/orders-api:latest"
+orders_build_dir: "{{ inventory_dir }}/../../services/orders-api"
+# Tar salvato su range_host e poi importato in containerd sul nodo k3s.
+orders_image_tar: /opt/cyber-range/prod/orders-api.tar

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Admin — NebulaDocs{% endblock %}
+{% block content %}
+<h1>Amministrazione</h1>
+
+<h2>Utenti</h2>
+<table class="grid">
+  <tr><th>ID</th><th>Username</th><th>Ruolo</th><th>Organizzazione</th></tr>
+  {% for u in users %}
+  <tr><td>{{ u.id }}</td><td>{{ u.username }}</td><td>{{ u.role }}</td>
+      <td>{{ u.org.name if u.org else '-' }}</td></tr>
+  {% endfor %}
+</table>
+
+<h2>Audit log (ultimi 50)</h2>
+<table class="grid">
+  <tr><th>Timestamp</th><th>Attore</th><th>Azione</th><th>Dettaglio</th></tr>
+  {% for l in logs %}
+  <tr><td>{{ l.ts }}</td><td>{{ l.actor }}</td><td>{{ l.action }}</td><td>{{ l.detail }}</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

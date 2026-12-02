@@ -1,0 +1,26 @@
+---
+# Self-check k3s: nodo Ready + microservizio orders-api in rollout completo.
+- name: "verify: nodo k3s Ready"
+  become: true
+  ansible.builtin.command: k3s kubectl get nodes --no-headers
+  register: _nodes
+  changed_when: false
+  failed_when: "'Ready' not in _nodes.stdout"
+
+- name: "verify: rollout di orders-api completato"
+  become: true
+  ansible.builtin.command: >-
+    k3s kubectl -n shopfront rollout status deploy/orders-api --timeout=120s
+  register: _rollout
+  changed_when: false
+  failed_when: _rollout.rc != 0
+
+- name: "verify: il microservizio risponde su /health (NodePort)"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:30080/health"
+    status_code: [200]
+  changed_when: false
+  retries: 10
+  delay: 3
+  register: _svc
+  until: _svc.status == 200

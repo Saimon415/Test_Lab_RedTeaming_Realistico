@@ -1,0 +1,57 @@
+---
+# Self-check Wazuh: porta su, demoni attivi e — soprattutto — prova funzionale
+# del ruleset del range con wazuh-logtest (vero positivo scatta, benigno no).
+
+- name: "verify: wazuh manager in ascolto (agent)"
+  ansible.builtin.include_role:
+    name: _common
+    tasks_from: assert_tcp.yml
+  vars:
+    assert_name: "wazuh-manager"
+    assert_host: "{{ wazuh_ip }}"
+    assert_port: "{{ wazuh_agent_port }}"
+    assert_timeout: 120
+
+- name: "verify: demoni del manager attivi"
+  community.docker.docker_container_exec:
+    container: "{{ wazuh_container }}"
+    command: /var/ossec/bin/wazuh-control status
+  register: _wz_status
+  changed_when: false
+  failed_when: "'wazuh-analysisd is running' not in _wz_status.stdout"
+
+- name: "verify: regole/decoder locali del range montati"
+  community.docker.docker_container_exec:
+    container: "{{ wazuh_container }}"
+    command: "test -s /var/ossec/etc/rules/local_rules.xml -a -s /var/ossec/etc/decoders/local_decoder.xml"
+  register: _wz_files
+  changed_when: false
+  failed_when: _wz_files.rc != 0
+
+# --- Prova funzionale: VERO POSITIVO (deve scattare la regola critica) ---
+- name: "verify: logtest — container escape -> regola 100302 (livello 12)"
+  community.docker.docker_container_exec:
+    container: "{{ wazuh_container }}"
+    command: /var/ossec/bin/wazuh-logtest -v
+    stdin: '{"rule":"Change thread namespace","priority":"Warning","output":"ns change","output_fields":{"container.name":"debug-shell"}}'
+    stdin_add_newline: true
+  register: _wz_tp
+  changed_when: false
+  failed_when: "\"id: '100302'\" not in _wz_tp.stdout"
+  retries: 6
+  delay: 5
+  until: _wz_tp is succeeded
+
+# --- Prova funzionale: FALSO POSITIVO (benigno NON deve allertare) ---
+- name: "verify: logtest — health-check -> baseline livello 0 (nessun alert)"
+  community.docker.docker_container_exec:
+    container: "{{ wazuh_container }}"
+    command: /var/ossec/bin/wazuh-logtest -v
+    stdin: '{"event_type":"http","http":{"url":"/healthz"}}'
+    stdin_add_newline: true
+  register: _wz_fp
+  changed_when: false
+  # Deve matchare la regola di baseline 100001 a livello 0, mai una regola attack.
+  failed_when: >
+    "id: '100001'" not in _wz_fp.stdout or
+    "attack" in _wz_fp.stdout

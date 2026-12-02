@@ -1,0 +1,54 @@
+---
+# Gira sul nodo k8s-node (SSH, become). k3s è pre-baked nell'immagine (vedi
+# docs/IMAGES.md). Importa l'immagine del microservizio e applica i manifest.
+
+- name: Servizio k3s attivo e abilitato
+  become: true
+  ansible.builtin.service:
+    name: k3s
+    state: started
+    enabled: true
+
+- name: Attendi che l'API di k3s risponda (readiness)
+  become: true
+  ansible.builtin.command: k3s kubectl get --raw=/readyz
+  register: _k3s_ready
+  retries: 30
+  delay: 5
+  until: _k3s_ready.rc == 0
+  changed_when: false
+
+- name: Copia il tar dell'immagine orders-api sul nodo
+  become: true
+  ansible.builtin.copy:
+    src: "{{ k3s_image_tar_src }}"
+    dest: /tmp/orders-api.tar
+    mode: "0644"
+
+- name: Importa l'immagine in containerd (k3s)
+  become: true
+  ansible.builtin.command: k3s ctr images import /tmp/orders-api.tar
+  changed_when: true
+
+- name: Directory dei manifest sul nodo
+  become: true
+  ansible.builtin.file:
+    path: "{{ k3s_manifest_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Render dei manifest
+  become: true
+  ansible.builtin.template:
+    src: manifests.yaml.j2
+    dest: "{{ k3s_manifest_dir }}/range.yaml"
+    mode: "0644"
+
+- name: Applica i manifest
+  become: true
+  ansible.builtin.command: k3s kubectl apply -f {{ k3s_manifest_dir }}/range.yaml
+  register: _apply
+  changed_when: "'created' in _apply.stdout or 'configured' in _apply.stdout"
+
+- name: Self-check (gate)
+  ansible.builtin.import_tasks: verify.yml

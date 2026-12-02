@@ -1,0 +1,20 @@
+---
+gitlab_image: "gitlab/gitlab-ce:16.11.10-ce.0"
+gitlab_container: cr-gitlab
+gitlab_ip: "10.10.20.10"
+gitlab_network: cr-corp
+gitlab_external_url: "http://gitlab.range.lab"
+gitlab_http_port: 80
+
+# Credenziali di LABORATORIO (placeholder). Sovrascrivibili via Vault.
+gitlab_root_password: "{{ vault_gitlab_root_password | default('ChangeMe-Lab-GitLab-01!') }}"
+# Token di registrazione runner pre-seminato (consumato da ci-runner).
+gitlab_runner_registration_token: "{{ vault_gitlab_runner_token | default('lab-runner-reg-token-00000001') }}"
+
+gitlab_data_volume: gitlab-data
+gitlab_config_volume: gitlab-config
+gitlab_logs_volume: gitlab-logs
+
+# Profilo RAM ridotto: GitLab è il servizio più pesante del range.
+gitlab_puma_workers: 2
+gitlab_sidekiq_concurrency: 5

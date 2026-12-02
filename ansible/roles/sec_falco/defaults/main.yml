@@ -1,0 +1,13 @@
+---
+# Falco gira sulla VM k8s-node (serve un kernel reale per eBPF). Il pacchetto
+# falco e il wazuh-agent sono PRE-BAKED nell'immagine della VM (le reti interne
+# non hanno egress): vedi docs/IMAGES.md. Questo ruolo li CONFIGURA e li avvia.
+falco_service: falco-modern-bpf
+falco_rules_dir: /etc/falco/rules.d
+falco_config_dir: /etc/falco/config.d
+falco_json_file: /var/log/falco/falco.json
+
+# wazuh-agent: trasporto JSON degli alert Falco al manager (canale secure).
+wazuh_agent_service: wazuh-agent
+wazuh_agent_manager: "{{ log_sink_host }}"
+wazuh_agent_enroll_port: 1515

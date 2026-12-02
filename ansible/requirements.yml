@@ -1,0 +1,10 @@
+---
+# Collection Ansible richieste dal range. Installate da scripts/bootstrap.sh:
+#   ansible-galaxy collection install -r ansible/requirements.yml
+collections:
+  - name: community.docker
+    version: ">=3.4.0"
+  - name: ansible.posix
+    version: ">=1.5.0"
+  - name: community.general
+    version: ">=8.0.0"

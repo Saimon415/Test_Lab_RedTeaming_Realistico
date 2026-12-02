@@ -1,0 +1,28 @@
+---
+# Self-check Suricata: config+regole valide (prova reale del ruleset), processo
+# attivo ed EVE log in scrittura.
+
+- name: "verify: config + regole locali valide (suricata -T)"
+  community.docker.docker_container_exec:
+    container: "{{ suricata_container }}"
+    command: suricata -T -c /etc/suricata/suricata.yaml
+  register: _suri_test
+  changed_when: false
+  failed_when: _suri_test.rc != 0
+  retries: 5
+  delay: 4
+  until: _suri_test is succeeded
+
+- name: "verify: processo suricata attivo"
+  community.docker.docker_container_exec:
+    container: "{{ suricata_container }}"
+    command: pgrep -x suricata
+  register: _suri_proc
+  changed_when: false
+  failed_when: _suri_proc.rc != 0
+
+- name: "verify: EVE JSON inizializzato nella telemetria condivisa"
+  ansible.builtin.wait_for:
+    path: "{{ suricata_log_dir }}/eve.json"
+    timeout: 60
+  changed_when: false

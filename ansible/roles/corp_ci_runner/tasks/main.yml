@@ -1,0 +1,52 @@
+---
+# Gira sulla VM ci-runner (SSH). L'immagine base è pre-baked con docker e
+# gitlab-runner (le reti interne non hanno egress: niente install al boot).
+# Vedi docs/IMAGES.md.
+
+- name: Verifica che gitlab-runner sia presente (immagine pre-baked)
+  ansible.builtin.command: gitlab-runner --version
+  changed_when: false
+  register: _grv
+
+- name: Servizio Docker attivo
+  become: true
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Runner già registrati?
+  become: true
+  ansible.builtin.command: gitlab-runner list
+  changed_when: false
+  register: _runner_list
+
+- name: Registra il runner (privilegiato) se assente
+  become: true
+  ansible.builtin.command: >-
+    gitlab-runner register --non-interactive
+    --url {{ ci_runner_gitlab_url }}
+    --registration-token {{ ci_runner_registration_token }}
+    --name {{ ci_runner_name }}
+    --executor {{ ci_runner_executor }}
+    --docker-image {{ ci_runner_default_image }}
+    --docker-privileged={{ ci_runner_privileged | lower }}
+    {% if ci_runner_mount_docker_sock %}--docker-volumes /var/run/docker.sock:/var/run/docker.sock{% endif %}
+    --tag-list {{ ci_runner_tags }}
+  register: _reg
+  changed_when: "'Runner registered successfully' in _reg.stdout"
+  when: ci_runner_name not in _runner_list.stdout
+  notify: restart gitlab-runner
+
+- name: Servizio gitlab-runner attivo e abilitato
+  become: true
+  ansible.builtin.service:
+    name: gitlab-runner
+    state: started
+    enabled: true
+
+- name: Applica subito il restart se registrato ora
+  ansible.builtin.meta: flush_handlers
+
+- name: Self-check (gate)
+  ansible.builtin.import_tasks: verify.yml

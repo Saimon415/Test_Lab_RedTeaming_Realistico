@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ doc.title if doc else template_name }} — NebulaDocs{% endblock %}
+{% block content %}
+{% if doc %}
+  <h1>{{ doc.title }}</h1>
+  {% if doc.confidential %}<p class="badge">confidenziale</p>{% endif %}
+  <article class="card">{{ doc.body }}</article>
+{% else %}
+  <h1>Template: {{ template_name }}</h1>
+  <pre class="card">{{ raw }}</pre>
+{% endif %}
+<p><a href="{{ url_for('documents.list_docs') }}">&larr; Torna ai documenti</a></p>
+{% endblock %}

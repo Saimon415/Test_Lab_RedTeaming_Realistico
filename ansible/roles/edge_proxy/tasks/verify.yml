@@ -1,0 +1,32 @@
+---
+# Self-check edge: config valida, TLS su, header di sicurezza presenti.
+
+- name: "verify: config nginx valida (nginx -t)"
+  community.docker.docker_container_exec:
+    container: "{{ edge_container }}"
+    command: nginx -t
+  register: _edge_t
+  changed_when: false
+  failed_when: _edge_t.rc != 0
+
+- name: "verify: edge in ascolto (TLS)"
+  ansible.builtin.include_role:
+    name: _common
+    tasks_from: assert_tcp.yml
+  vars:
+    assert_name: "edge-proxy TLS"
+    assert_host: "{{ edge_ip }}"
+    assert_port: 443
+
+- name: "verify: health TLS + header di sicurezza"
+  ansible.builtin.uri:
+    url: "https://{{ edge_ip }}/edge-health"
+    validate_certs: false
+    return_content: true
+  register: _edge_http
+  changed_when: false
+  failed_when: >-
+    _edge_http.status != 200 or
+    'edge-ok' not in _edge_http.content or
+    _edge_http.x_frame_options | default('') != 'DENY' or
+    _edge_http.strict_transport_security is not defined

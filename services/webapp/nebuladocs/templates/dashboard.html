@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — NebulaDocs{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+<p>Documenti della tua organizzazione:</p>
+<ul class="doclist">
+  {% for d in docs %}
+  <li><a href="{{ url_for('documents.view', doc_id=d.id) }}">{{ d.title }}</a>
+    {% if d.confidential %}<span class="badge">confidenziale</span>{% endif %}</li>
+  {% else %}
+  <li>Nessun documento.</li>
+  {% endfor %}
+</ul>
+{% endblock %}

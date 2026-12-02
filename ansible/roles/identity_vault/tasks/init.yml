@@ -1,0 +1,56 @@
+---
+# Inizializzazione e unseal automatici. init.json (root token + unseal key) è
+# persistito su range_host con 0600 ed è gitignored. no_log ovunque per non
+# far trapelare i segreti nei log.
+- name: Stato Vault (pre-init)
+  ansible.builtin.uri:
+    url: "{{ vault_addr }}/v1/sys/health"
+    status_code: [200, 429, 472, 473, 501, 503]
+  register: _vh
+
+- name: Inizializza Vault (una sola volta)
+  community.docker.docker_container_exec:
+    container: "{{ vault_container }}"
+    command: vault operator init -key-shares=1 -key-threshold=1 -format=json
+    env:
+      VAULT_ADDR: "http://127.0.0.1:{{ vault_port }}"
+  register: _init
+  changed_when: true
+  no_log: true
+  when: not (_vh.json.initialized | bool)
+
+- name: Persisti init.json (0600, gitignored)
+  ansible.builtin.copy:
+    content: "{{ _init.stdout }}"
+    dest: "{{ vault_secrets_dir }}/init.json"
+    mode: "0600"
+  no_log: true
+  when: not (_vh.json.initialized | bool)
+
+- name: Leggi init.json
+  ansible.builtin.slurp:
+    src: "{{ vault_secrets_dir }}/init.json"
+  register: _initfile
+  no_log: true
+
+- name: Estrai root token e unseal key
+  ansible.builtin.set_fact:
+    vault_root_token: "{{ (_initfile.content | b64decode | from_json).root_token }}"
+    _unseal_key: "{{ (_initfile.content | b64decode | from_json).unseal_keys_b64[0] }}"
+  no_log: true
+
+- name: Stato Vault (post-init)
+  ansible.builtin.uri:
+    url: "{{ vault_addr }}/v1/sys/health"
+    status_code: [200, 429, 472, 473, 501, 503]
+  register: _vh2
+
+- name: Unseal se sigillato (restart)
+  community.docker.docker_container_exec:
+    container: "{{ vault_container }}"
+    command: "vault operator unseal {{ _unseal_key }}"
+    env:
+      VAULT_ADDR: "http://127.0.0.1:{{ vault_port }}"
+  changed_when: true
+  no_log: true
+  when: _vh2.json.sealed | bool

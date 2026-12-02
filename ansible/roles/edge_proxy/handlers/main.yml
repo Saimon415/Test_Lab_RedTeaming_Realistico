@@ -1,0 +1,8 @@
+---
+- name: Ricarica edge nginx
+  community.docker.docker_container_exec:
+    container: "{{ edge_container }}"
+    command: nginx -s reload
+  register: _edge_reload
+  changed_when: true
+  failed_when: _edge_reload.rc != 0

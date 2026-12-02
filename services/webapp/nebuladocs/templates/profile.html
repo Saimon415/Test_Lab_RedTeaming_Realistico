@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Profilo — NebulaDocs{% endblock %}
+{% block content %}
+<h1>Profilo</h1>
+<div class="card">
+  <p><b>Username:</b> {{ user.username }}</p>
+  <p><b>Email:</b> {{ user.email }}</p>
+  <p><b>Organizzazione:</b> {{ user.org.name if user.org else '-' }}</p>
+  <p><b>Ruolo:</b> {{ user.role }}</p>
+  {% if user.tokens %}<p><b>API token:</b> <code>{{ user.tokens[0].token }}</code></p>{% endif %}
+</div>
+<div class="card">
+  <h2>Integrazione: anteprima URL</h2>
+  <p>Recupera lo stato di un servizio collegato (host del dominio nebula).</p>
+  <form method="get" action="{{ url_for('integrations.fetch') }}">
+    <input name="url" size="44" value="https://status.nebula.range.lab/health"><button>Fetch</button>
+  </form>
+</div>
+{% endblock %}

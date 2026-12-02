@@ -1,0 +1,41 @@
+---
+# Self-check FreeIPA: porte dei servizi + API + un oggetto noto presente.
+- name: "verify: Kerberos KDC (88) raggiungibile"
+  ansible.builtin.include_role:
+    name: _common
+    tasks_from: assert_tcp.yml
+  vars:
+    assert_name: "ipa kerberos"
+    assert_host: "{{ ipa_ip }}"
+    assert_port: 88
+
+- name: "verify: LDAP (389) raggiungibile"
+  ansible.builtin.include_role:
+    name: _common
+    tasks_from: assert_tcp.yml
+  vars:
+    assert_name: "ipa ldap"
+    assert_host: "{{ ipa_ip }}"
+    assert_port: 389
+
+- name: "verify: API web IPA risponde (CA cert servita)"
+  ansible.builtin.include_role:
+    name: _common
+    tasks_from: assert_http.yml
+  vars:
+    assert_name: "ipa ca cert"
+    assert_url: "https://{{ ipa_ip }}/ipa/config/ca.crt"
+    assert_status: 200
+
+- name: "verify: un utente noto esiste a dominio (functional)"
+  community.general.ipa_user:
+    name: a.rossi
+    state: present
+    validate_certs: false
+  environment:
+    IPA_HOST: "{{ ipa_ip }}"
+    IPA_USER: admin
+    IPA_PASS: "{{ ipa_admin_password }}"
+  register: _u
+  changed_when: false
+  failed_when: _u.user is not defined

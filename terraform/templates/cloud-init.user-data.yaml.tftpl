@@ -1,0 +1,22 @@
+#cloud-config
+hostname: ${hostname}
+fqdn: ${fqdn}
+manage_etc_hosts: true
+
+users:
+  - name: ansible
+    sudo: 'ALL=(ALL) NOPASSWD:ALL'
+    shell: /bin/bash
+    lock_passwd: true
+    ssh_authorized_keys:
+      - ${ssh_key}
+
+# L'immagine base è PRE-BAKED (qemu-guest-agent e python3 già presenti).
+# Le reti interne non hanno egress: niente apt al boot. Qui solo configurazione.
+runcmd:
+  - [ systemctl, enable, --now, qemu-guest-agent ]
+
+# Convergenza affidabile al restart: niente stato effimero fuori da cloud-init.
+power_state:
+  mode: reboot
+  condition: False

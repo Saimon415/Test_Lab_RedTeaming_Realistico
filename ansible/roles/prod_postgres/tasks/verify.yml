@@ -1,0 +1,20 @@
+---
+# Self-check Postgres: porta raggiungibile + crown jewel presente nel DB.
+- name: "verify: pg-prod in ascolto"
+  ansible.builtin.include_role:
+    name: _common
+    tasks_from: assert_tcp.yml
+  vars:
+    assert_name: "pg-prod"
+    assert_host: "{{ pg_ip }}"
+    assert_port: 5432
+
+- name: "verify: la tabella app_secrets contiene il crown jewel"
+  community.docker.docker_container_exec:
+    container: "{{ pg_container }}"
+    command: >-
+      psql -U postgres -d {{ pg_database }} -tAc
+      "SELECT count(*) FROM app_secrets WHERE k='crown_jewel'"
+  register: _crown
+  changed_when: false
+  failed_when: _crown.stdout | trim != "1"

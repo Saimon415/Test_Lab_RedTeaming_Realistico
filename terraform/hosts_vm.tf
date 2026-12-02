@@ -1,0 +1,70 @@
+# Le UNICHE due VM del range (tutto il resto gira in container Docker).
+# Servono un kernel reale per scenari realistici di container escape ed eBPF:
+#   - ci-runner : runner GitLab privilegiato (escape dal job container)
+#   - k8s-node  : nodo k3s (escape dal pod / abuso RBAC)
+
+resource "libvirt_volume" "vm" {
+  for_each = var.vms
+
+  name   = "cr-${each.key}.qcow2"
+  pool   = var.libvirt_pool
+  source = var.vm_base_image
+  format = "qcow2"
+}
+
+resource "libvirt_cloudinit_disk" "vm" {
+  for_each = var.vms
+
+  name = "cr-${each.key}-cloudinit.iso"
+  pool = var.libvirt_pool
+
+  user_data = templatefile("${path.module}/templates/cloud-init.user-data.yaml.tftpl", {
+    hostname = each.key
+    fqdn     = "${each.key}.${var.domain}"
+    ssh_key  = var.ssh_public_key
+  })
+
+  network_config = templatefile("${path.module}/templates/cloud-init.network.yaml.tftpl", {
+    ip      = each.value.ip
+    gateway = cidrhost(local.segments[each.value.segment].cidr, 1)
+    # DNS bootstrap sul fw_router; passa a FreeIPA (.40.10) in Fase B.
+    dns = cidrhost(local.segments[each.value.segment].cidr, 1)
+  })
+}
+
+resource "libvirt_domain" "vm" {
+  for_each = var.vms
+
+  name       = "cr-${each.key}"
+  memory     = each.value.memory
+  vcpu       = each.value.vcpu
+  qemu_agent = true # canale guest-agent: snapshot consistenti (fsfreeze) + Ansible facts
+  cloudinit  = libvirt_cloudinit_disk.vm[each.key].id
+
+  cpu {
+    mode = "host-passthrough"
+  }
+
+  disk {
+    volume_id = libvirt_volume.vm[each.key].id
+  }
+
+  network_interface {
+    bridge         = "cr-${each.value.segment}" # stesso L2 del segmento Docker
+    wait_for_lease = false                      # IP statico via cloud-init
+  }
+
+  console {
+    type        = "pty"
+    target_type = "serial"
+    target_port = "0"
+  }
+
+  graphics {
+    type        = "vnc"
+    listen_type = "address"
+  }
+
+  # Il volume è creato prima del dominio; dipendenza implicita via volume_id.
+  depends_on = [docker_network.seg]
+}

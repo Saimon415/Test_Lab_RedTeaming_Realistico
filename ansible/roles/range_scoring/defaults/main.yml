@@ -1,0 +1,6 @@
+---
+# Scoring CTF: materializza i valori dei flag realmente deployati per il grader
+# (overrides.json) e verifica che grader+registro siano coerenti sull'host.
+scoring_dir: /opt/cr-range/scoring
+# Sorgente del grader nel repo (il playbook gira dalla radice del repo).
+scoring_src: "{{ playbook_dir }}/../../scoring"

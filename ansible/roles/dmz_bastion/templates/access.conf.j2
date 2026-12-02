@@ -1,0 +1,11 @@
+# fwknopd access.conf del range — generato da Ansible (dmz_bastion).
+# Chiavi generate a deploy (mai nel repo). Apre tcp/22 su SPA valido.
+SOURCE                     ANY
+OPEN_PORTS                 tcp/22
+KEY_BASE64                 {{ _bastion_key_b64 }}
+HMAC_KEY_BASE64            {{ _bastion_hmac_b64 }}
+FW_ACCESS_TIMEOUT          {{ bastion_fw_access_timeout }}
+# Dietro NAT Docker la sorgente vista può essere il gateway: in lab tolleriamo
+# (N). Per una fedeltà piena, entrare via VPN così la sorgente è preservata.
+REQUIRE_SOURCE_ADDRESS     N
+ENCRYPTION_MODE            AES

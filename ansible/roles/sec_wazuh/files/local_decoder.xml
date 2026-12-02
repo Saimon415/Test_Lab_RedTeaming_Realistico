@@ -1,0 +1,18 @@
+<!--
+  Decoder locali del range.
+
+  Le sorgenti primarie (Falco, Suricata EVE, audit di Vault, audit di k3s) e il
+  logger di sicurezza della webapp emettono JSON: Wazuh li decodifica con il
+  decoder 'json' integrato (i campi annidati diventano field 'a.b.c'), quindi
+  qui NON ridefiniamo 'json'. Aggiungiamo solo un fallback testuale per la
+  webapp, nel caso venga configurata in modalità log non-JSON.
+-->
+<decoder name="nebuladocs-sec">
+  <prematch>^nebuladocs\[sec\]: </prematch>
+</decoder>
+
+<decoder name="nebuladocs-sec-fields">
+  <parent>nebuladocs-sec</parent>
+  <regex offset="after_parent">event=(\w+) attack=(\S+) route=(\S+) user=(\S+)</regex>
+  <order>event, attack, route, srcuser</order>
+</decoder>

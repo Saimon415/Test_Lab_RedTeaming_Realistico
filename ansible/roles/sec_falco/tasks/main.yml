@@ -1,0 +1,84 @@
+---
+# Configura Falco (runtime) e il wazuh-agent sulla VM k8s-node. Idempotente,
+# restart-safe, self-verifying. Pacchetti pre-baked (docs/IMAGES.md).
+
+- name: Falco pre-baked presente
+  ansible.builtin.stat:
+    path: /usr/bin/falco
+  register: _falco_bin
+
+- name: wazuh-agent pre-baked presente
+  ansible.builtin.stat:
+    path: /var/ossec/bin/wazuh-control
+  register: _agent_bin
+
+- name: Prerequisiti pre-baked soddisfatti
+  ansible.builtin.assert:
+    that:
+      - _falco_bin.stat.exists
+      - _agent_bin.stat.exists
+    fail_msg: >-
+      Falco e/o wazuh-agent non presenti sulla VM. Vanno inseriti
+      nell'immagine pre-baked (reti interne senza egress): vedi docs/IMAGES.md.
+
+- name: Directory di stato (regole, config, log Falco)
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ falco_rules_dir }}"
+    - "{{ falco_config_dir }}"
+    - /var/log/falco
+
+- name: Regole Falco del range
+  ansible.builtin.copy:
+    src: range_rules.yaml
+    dest: "{{ falco_rules_dir }}/range_rules.yaml"
+    mode: "0644"
+  notify: Riavvia falco
+
+- name: Drop-in di configurazione Falco (output JSON)
+  ansible.builtin.copy:
+    src: falco_config_range.yaml
+    dest: "{{ falco_config_dir }}/range.yaml"
+    mode: "0644"
+  notify: Riavvia falco
+
+- name: Config del wazuh-agent (manager + localfile Falco)
+  ansible.builtin.template:
+    src: ossec-agent.conf.j2
+    dest: /var/ossec/etc/ossec.conf
+    mode: "0644"
+  notify: Riavvia wazuh-agent
+
+- name: Stato registrazione agent (client.keys)
+  ansible.builtin.stat:
+    path: /var/ossec/etc/client.keys
+  register: _agent_keys
+
+- name: Registra l'agent presso il manager (solo se non registrato)
+  ansible.builtin.command:
+    cmd: "/var/ossec/bin/agent-auth -m {{ wazuh_agent_manager }} -p {{ wazuh_agent_enroll_port }}"
+  register: _agent_enroll
+  changed_when: "'Valid key' in _agent_enroll.stdout or 'Registering' in _agent_enroll.stdout"
+  when: not _agent_keys.stat.exists or _agent_keys.stat.size == 0
+  notify: Riavvia wazuh-agent
+
+- name: Falco abilitato e attivo
+  ansible.builtin.systemd:
+    name: "{{ falco_service }}"
+    enabled: true
+    state: started
+
+- name: wazuh-agent abilitato e attivo
+  ansible.builtin.systemd:
+    name: "{{ wazuh_agent_service }}"
+    enabled: true
+    state: started
+
+- name: Applica eventuali riavvii prima del gate
+  ansible.builtin.meta: flush_handlers
+
+- name: Self-check (gate)
+  ansible.builtin.import_tasks: verify.yml

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Documenti — NebulaDocs{% endblock %}
+{% block content %}
+<h1>Documenti</h1>
+<ul class="doclist">
+  {% for d in docs %}
+  <li><a href="{{ url_for('documents.view', doc_id=d.id) }}">{{ d.title }}</a></li>
+  {% else %}
+  <li>Nessun documento.</li>
+  {% endfor %}
+</ul>
+
+<section class="card">
+  <h2>Apri da template</h2>
+  <form method="get" action="{{ url_for('documents.template_preview') }}">
+    <input name="name" value="welcome.txt"><button>Apri</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Importa vista salvata</h2>
+  <form method="post" action="{{ url_for('documents.import_view') }}" enctype="multipart/form-data">
+    <input type="file" name="view"><button>Importa</button>
+  </form>
+</section>
+{% endblock %}

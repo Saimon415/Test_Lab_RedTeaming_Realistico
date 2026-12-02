@@ -1,0 +1,46 @@
+---
+# Preflight: verifica i requisiti del control node PRIMA di toccare lo stato.
+# Fallisce in modo rumoroso se manca qualcosa (principio 3).
+- name: Preflight — requisiti e prerequisiti del range host
+  hosts: range_host
+  gather_facts: false
+  tasks:
+    - name: Binari richiesti presenti sul range host
+      ansible.builtin.shell: "command -v {{ item }}"
+      changed_when: false
+      register: _bins
+      failed_when: _bins.rc != 0
+      loop:
+        - docker
+        - nft
+
+    - name: Rileva il motore container effettivo (Docker vs Podman)
+      ansible.builtin.shell: "docker --version 2>/dev/null; docker info 2>/dev/null"
+      changed_when: false
+      failed_when: false
+      register: _engine
+
+    - name: Motore container supportato (Podman solo con override esplicito)
+      ansible.builtin.assert:
+        that:
+          - "'podman' not in (_engine.stdout | lower) or (range_allow_podman | bool)"
+        fail_msg: >-
+          Rilevato Podman al posto di Docker Engine. Il lab non è supportato con
+          Podman (rete netavark, porte privilegiate in rootless, superficie di
+          container-escape diversa). Usa Docker reale, oppure imposta
+          range_allow_podman=true per procedere a tuo rischio (vedi README >
+          Motore container).
+        success_msg: "Motore container OK."
+
+    - name: Collection Ansible richieste installate
+      ansible.builtin.command: "ansible-galaxy collection list {{ item }}"
+      changed_when: false
+      register: _colls
+      failed_when: _colls.rc != 0
+      loop:
+        - community.docker
+        - ansible.posix
+
+    - name: Riepilogo preflight
+      ansible.builtin.debug:
+        msg: "Preflight OK: binari e collection presenti."

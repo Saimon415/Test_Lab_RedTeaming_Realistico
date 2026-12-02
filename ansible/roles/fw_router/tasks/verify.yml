@@ -1,0 +1,36 @@
+---
+# Self-check del perimetro/segmentazione. Dimostra lo stato, non lo assume.
+- name: "verify: servizio nftables attivo"
+  ansible.builtin.command: systemctl is-active nftables
+  register: _nft_active
+  changed_when: false
+  failed_when: _nft_active.stdout != "active"
+
+- name: "verify: leggi il ruleset caricato"
+  ansible.builtin.command: nft list ruleset
+  register: _nft_rules
+  changed_when: false
+
+- name: "verify: table/chain/policy e anti-scan presenti nel ruleset"
+  ansible.builtin.assert:
+    that:
+      - "'table inet fw' in _nft_rules.stdout"
+      - "'hook forward' in _nft_rules.stdout"
+      - "'policy drop' in _nft_rules.stdout"
+      - "'set scanners' in _nft_rules.stdout"
+    fail_msg: "ruleset nftables non conforme alla policy attesa"
+    success_msg: "segmentazione (forward drop) + anti-scan (set scanners) caricati"
+
+- name: "verify: IP forwarding abilitato"
+  ansible.builtin.command: sysctl -n net.ipv4.ip_forward
+  register: _ipfwd
+  changed_when: false
+  failed_when: _ipfwd.stdout != "1"
+
+- name: "verify: ogni flusso della matrice è presente come regola accept"
+  ansible.builtin.assert:
+    that: "('dport ' ~ item.dport) in _nft_rules.stdout"
+    fail_msg: "flusso atteso non trovato nel ruleset: {{ item.comment }} (dport {{ item.dport }})"
+  loop: "{{ fw_allowed_flows }}"
+  loop_control:
+    label: "{{ item.comment }}"

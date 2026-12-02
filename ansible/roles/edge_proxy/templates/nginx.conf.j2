@@ -1,0 +1,65 @@
+# Config nginx edge del range — generata da Ansible (edge_proxy).
+# Hardening: solo TLS 1.2/1.3, header di sicurezza, rate limit, no server tokens.
+worker_processes auto;
+events { worker_connections 1024; }
+
+http {
+    include       /etc/nginx/mime.types;
+    default_type  application/octet-stream;
+    sendfile      on;
+    server_tokens off;
+
+    log_format range '$remote_addr - [$time_iso8601] "$request" '
+                     '$status $body_bytes_sent rt=$request_time '
+                     'up=$upstream_response_time';
+    access_log /var/log/nginx/access.log range;
+    error_log  /var/log/nginx/error.log warn;
+
+    # Rate limit per IP.
+    limit_req_zone $binary_remote_addr zone=edge:10m rate={{ edge_rate_rps }}r/s;
+
+    # Redirect HTTP -> HTTPS.
+    server {
+        listen 80;
+        server_name {{ edge_server_name }};
+        return 301 https://$host$request_uri;
+    }
+
+    server {
+        listen 443 ssl;
+        http2 on;
+        server_name {{ edge_server_name }};
+
+        ssl_certificate     /etc/nginx/tls/edge.crt;
+        ssl_certificate_key /etc/nginx/tls/edge.key;
+        ssl_protocols       TLSv1.2 TLSv1.3;
+        ssl_ciphers         HIGH:!aNULL:!MD5;
+        ssl_prefer_server_ciphers on;
+        ssl_session_cache   shared:SSL:5m;
+
+        # Header di sicurezza.
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header Content-Security-Policy "default-src 'self'" always;
+
+        # Endpoint di health del proxy (usato dall'healthcheck, non loggato).
+        location = /edge-health {
+            access_log off;
+            add_header Content-Type text/plain;
+            return 200 "edge-ok\n";
+        }
+
+        location / {
+            limit_req zone=edge burst={{ edge_rate_burst }} nodelay;
+            proxy_pass http://{{ edge_upstream_host }}:{{ edge_upstream_port }};
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_connect_timeout 5s;
+            proxy_read_timeout 30s;
+        }
+    }
+}

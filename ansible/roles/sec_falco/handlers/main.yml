@@ -1,0 +1,10 @@
+---
+- name: Riavvia falco
+  ansible.builtin.systemd:
+    name: "{{ falco_service }}"
+    state: restarted
+
+- name: Riavvia wazuh-agent
+  ansible.builtin.systemd:
+    name: "{{ wazuh_agent_service }}"
+    state: restarted

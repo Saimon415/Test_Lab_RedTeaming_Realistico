@@ -1,0 +1,11 @@
+---
+# Applica i cambi di config/regole ricaricando il manager. Gli handler vengono
+# scaricati (flush_handlers) solo DOPO la creazione del container, quindi qui il
+# container esiste sempre. Nessun errore viene ingoiato (principio 2).
+- name: Riavvia wazuh manager
+  community.docker.docker_container_exec:
+    container: "{{ wazuh_container }}"
+    command: /var/ossec/bin/wazuh-control restart
+  register: _wazuh_restart
+  changed_when: true
+  failed_when: _wazuh_restart.rc != 0

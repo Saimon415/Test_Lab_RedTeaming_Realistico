@@ -1,0 +1,30 @@
+---
+kc_image: "quay.io/keycloak/keycloak:24.0"
+kc_container: cr-keycloak
+kc_ip: "10.10.40.20"
+kc_network: cr-identity
+kc_http_port: 8080
+kc_realm: range
+kc_data_volume: keycloak-data
+kc_import_dir: /opt/cyber-range/keycloak/import # su range_host, bind-mount in import
+
+kc_admin_user: admin
+# Credenziali di LABORATORIO (placeholder). Sovrascrivibili via Vault.
+kc_admin_password: "{{ vault_kc_admin_password | default('ChangeMe-Lab-KC-01!') }}"
+kc_app_secret: "{{ vault_kc_app_secret | default('lab-app-secret-0001') }}"
+kc_vault_secret: "{{ vault_kc_vault_secret | default('lab-vault-secret-0001') }}"
+
+# redirect_uri legittimi del client applicativo (stato "pulito").
+kc_app_redirect_uris:
+  - "https://app.range.lab/oauth2/callback"
+
+# redirect_uri del client 'vault' (auth method OIDC di Vault).
+kc_vault_redirect_uris:
+  - "https://vault.range.lab:8200/ui/vault/auth/oidc/oidc/callback"
+  - "https://vault.range.lab:8200/oidc/callback"
+  - "http://10.10.40.30:8200/oidc/callback"
+
+# Utenti del realm (lab). Password placeholder.
+kc_users:
+  - { username: a.rossi, password: "Lab-Rossi-01!", email: a.rossi@range.lab }
+  - { username: m.bianchi, password: "Lab-Bianchi-01!", email: m.bianchi@range.lab }

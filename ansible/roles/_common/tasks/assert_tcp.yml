@@ -1,0 +1,18 @@
+---
+# Assert riusabile: una porta TCP deve essere raggiungibile entro timeout.
+# Uso:
+#   - ansible.builtin.include_role:
+#       name: _common
+#       tasks_from: assert_tcp.yml
+#     vars:
+#       assert_name: "vault api"
+#       assert_host: "10.10.40.30"
+#       assert_port: 8200
+#       assert_timeout: 90   # opzionale, default 60
+- name: "verify: {{ assert_name }} — {{ assert_host }}:{{ assert_port }} raggiungibile"
+  ansible.builtin.wait_for:
+    host: "{{ assert_host }}"
+    port: "{{ assert_port }}"
+    timeout: "{{ assert_timeout | default(60) }}"
+    state: started
+  changed_when: false

@@ -1,0 +1,18 @@
+---
+# Fase C — Corporate/Dev.
+# I container (GitLab, registry, web app, binari) si creano su range_host.
+# La registrazione del runner gira sulla VM ci-runner (dopo che GitLab è up).
+- name: Corporate/Dev — GitLab, registry, web app, binari
+  hosts: range_host
+  gather_facts: false
+  roles:
+    - corp_gitlab
+    - corp_registry
+    - corp_webapp
+    - corp_binaries
+
+- name: Corporate/Dev — registrazione del runner CI (VM)
+  hosts: ci-runner
+  gather_facts: true
+  roles:
+    - corp_ci_runner

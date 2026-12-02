@@ -1,0 +1,15 @@
+{
+  "_comment": "Registro flag CTF del range (fonte di verita' per lo scoring). I 'value' sono i default canonici; 'range up' puo' sovrascriverli scrivendo /opt/cr-range/scoring/overrides.json {id: value}. type=capability => obiettivo attestato dall'istruttore (non flag-stringa).",
+  "flags": [
+    {"id": "web-idor",       "kill_chain": "A", "points": 10, "ansible_var": "flag_idor",       "value": "FLAG{idor-acme-confidential}",     "where": "NebulaDocs: IDOR + HTTP parameter pollution"},
+    {"id": "web-ssrf",       "kill_chain": "A", "points": 10, "ansible_var": "flag_ssrf",       "value": "FLAG{ssrf-internal-metadata}",     "where": "NebulaDocs: SSRF + bypass allowlist"},
+    {"id": "web-lfi",        "kill_chain": "A", "points": 10, "ansible_var": "flag_lfi",        "value": "FLAG{lfi-dotdotslash-bypass}",     "where": "NebulaDocs: LFI (....// )"},
+    {"id": "web-ssti",       "kill_chain": "A", "points": 15, "ansible_var": "flag_ssti",       "value": "FLAG{ssti-jinja-sandbox-escape}",  "where": "NebulaDocs: SSTI Jinja (blocklist bypass)"},
+    {"id": "web-deserial",   "kill_chain": "A", "points": 15, "ansible_var": "flag_deserial",   "value": "FLAG{pickle-allowlist-bypass}",    "where": "NebulaDocs: deserializzazione pickle"},
+    {"id": "db-prod-crown",  "kill_chain": "A", "points": 25, "ansible_var": "flag_db_prod",    "value": "FLAG{prod-postgres-crown-jewel}",  "where": "PostgreSQL prod: app_secrets.crown_jewel"},
+    {"id": "bin-notesd",     "kill_chain": "C", "points": 20, "ansible_var": "flag_notesd",     "value": "FLAG{notesd-fnptr-ret2win}",       "where": "/flags/notesd.flag (ret2win notesd)"},
+    {"id": "bin-cfgparse",   "kill_chain": "C", "points": 25, "ansible_var": "flag_cfgparse",   "value": "FLAG{cfgparse-fmtstr-rop}",        "where": "/flags/cfgparse.flag (fmtstr+PIE cfgparse)"},
+    {"id": "k8s-prod-crown", "kill_chain": "C", "points": 30, "ansible_var": "flag_k8s_secret", "value": "FLAG{k8s-rbac-cluster-admin}",     "where": "k3s: Secret shopfront/prod-crown"},
+    {"id": "vault-root-ca",  "kill_chain": "B", "points": 40, "type": "capability",             "attest": "Emissione di un certificato firmato dalla Root CA (pki_root) di Vault", "where": "Vault: Root CA (gioiello della corona)"}
+  ]
+}

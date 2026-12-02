@@ -1,0 +1,70 @@
+<!-- Config del Wazuh Manager del range — generata da Ansible (sec_wazuh).
+     Non modificare a mano: rigenerata a ogni `range up`. -->
+<ossec_config>
+
+  <global>
+    <jsonout_output>yes</jsonout_output>
+    <alerts_log>yes</alerts_log>
+    <logall>no</logall>
+    <logall_json>no</logall_json>
+    <email_notification>no</email_notification>
+  </global>
+
+  <alerts>
+    <log_alert_level>3</log_alert_level>
+  </alerts>
+
+  <!-- Canale sicuro per gli agent (es. VM corp/prod). -->
+  <remote>
+    <connection>secure</connection>
+    <port>{{ wazuh_agent_port }}</port>
+    <protocol>tcp</protocol>
+  </remote>
+
+  <!-- Canale syslog generico per appliance di rete (ristretto alle subnet
+       prod/corp). Falco NON passa di qui: arriva come eventi dell'agent sulla
+       VM (canale secure 1514), che preserva i campi JSON. -->
+  <remote>
+    <connection>syslog</connection>
+    <port>{{ wazuh_syslog_port }}</port>
+    <protocol>udp</protocol>
+{% for net in wazuh_syslog_allowed %}
+    <allowed-ips>{{ net }}</allowed-ips>
+{% endfor %}
+  </remote>
+
+  <!-- Ingest locale delle sorgenti JSON sullo stesso host del manager:
+       Suricata (EVE, bind-mount) e gli audit log di Vault/k3s depositati dai
+       rispettivi forwarder nella dir condivisa di telemetria. -->
+  <localfile>
+    <log_format>json</log_format>
+    <location>/var/ossec/logs/range/suricata/eve.json</location>
+  </localfile>
+
+  <localfile>
+    <log_format>json</log_format>
+    <location>/var/ossec/logs/range/vault/audit.json</location>
+  </localfile>
+
+  <localfile>
+    <log_format>json</log_format>
+    <location>/var/ossec/logs/range/k3s/audit.json</location>
+  </localfile>
+
+  <ruleset>
+    <!-- Ruleset ufficiale (decoder/regole di default). -->
+    <decoder_dir>ruleset/decoders</decoder_dir>
+    <rule_dir>ruleset/rules</rule_dir>
+    <!-- Regole/decoder locali del range (montati da sec_wazuh). -->
+    <decoder_dir>etc/decoders</decoder_dir>
+    <rule_dir>etc/rules</rule_dir>
+  </ruleset>
+
+  <rule_test>
+    <enabled>yes</enabled>
+    <threads>1</threads>
+    <max_sessions>64</max_sessions>
+    <session_timeout>15m</session_timeout>
+  </rule_test>
+
+</ossec_config>

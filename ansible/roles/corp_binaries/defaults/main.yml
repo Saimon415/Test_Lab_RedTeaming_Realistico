@@ -1,0 +1,12 @@
+---
+binaries_image: "cr/binaries:latest"
+binaries_build_dir: "{{ inventory_dir }}/../../services/binaries"
+binaries_container: cr-ws-dev-1 # il "dev workstation" che ospita i binari
+binaries_ip: "10.10.20.50"
+binaries_network: cr-corp
+notesd_port: 9100
+binaries_flag_dir: /opt/cyber-range/binaries/flags # su range_host, montata ro
+
+binaries_flags:
+  notesd.flag: "{{ flag_notesd | default('FLAG{notesd-fnptr-ret2win}') }}"
+  cfgparse.flag: "{{ flag_cfgparse | default('FLAG{cfgparse-fmtstr-rop}') }}"

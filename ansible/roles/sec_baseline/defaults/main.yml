@@ -1,0 +1,52 @@
+---
+# Baseline falsi positivi: corpus deterministico passato a wazuh-logtest per
+# provare che il ruleset distingue malevolo da benigno. Girando a vulns
+# ON/OFF non cambia: valuta SOLO le regole, non lo stato dell'infra.
+
+# Container del manager su cui gira wazuh-logtest.
+baseline_wazuh_container: cr-wazuh
+
+# Id delle regole "attack" del range: un sample benigno non deve farne scattare
+# nessuna (il resto, baseline 1000xx a livello 0, e' ammesso).
+baseline_attack_rule_ids:
+  - "100100"
+  - "100101"
+  - "100110"
+  - "100120"
+  - "100200"
+  - "100210"
+  - "100220"
+  - "100300"
+  - "100301"
+  - "100302"
+  - "100310"
+  - "100311"
+
+# Veri positivi: ogni sample deve far scattare la regola 'expect'.
+baseline_attack_samples:
+  - name: "KC-A SSRF rilevata da Suricata"
+    log: '{"event_type":"alert","alert":{"signature_id":"3100003","signature":"RANGE KC-A SSRF to metadata endpoint 169.254.169.254"}}'
+    expect: "100101"
+  - name: "KC-A filtro webapp aggirato (SSTI)"
+    log: 'nebuladocs[sec]: event=bypass attack=ssti route=/preview user=alice'
+    expect: "100110"
+  - name: "KC-B operazione sulla Root CA di Vault"
+    log: '{"request":{"operation":"update","path":"pki_root/root/generate/internal"}}'
+    expect: "100220"
+  - name: "KC-C container escape (Falco setns)"
+    log: '{"rule":"Change thread namespace","priority":"Warning","output_fields":{"container.name":"debug-shell"}}'
+    expect: "100302"
+  - name: "KC-C lettura Secret prod-crown in k3s"
+    log: '{"verb":"get","objectRef":{"resource":"secrets","name":"prod-crown"}}'
+    expect: "100311"
+
+# Falsi positivi da NON allertare (attivita' lecita ricorrente del range).
+baseline_benign_samples:
+  - name: "health-check HTTP perimetrale"
+    log: '{"event_type":"http","http":{"url":"/healthz"}}'
+  - name: "login OIDC riuscito (nessun errore)"
+    log: '{"type":"LOGIN_SUCCESS","error":""}'
+  - name: "lettura flag dal motore di scoring (atteso)"
+    log: '{"rule":"Range flag file accessed","output_fields":{"proc.name":"grader"}}'
+  - name: "shell in container ops autorizzato"
+    log: '{"rule":"Terminal shell in container","output_fields":{"container.image.repository":"registry.range.lab/ops/toolbox"}}'

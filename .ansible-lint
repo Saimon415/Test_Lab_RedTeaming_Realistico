@@ -1,0 +1,62 @@
+# Config ansible-lint del range.
+# offline + mock: l'host del lab è ISOLATO (niente accesso a Ansible Galaxy),
+# quindi i moduli delle collection richieste sono dichiarati qui affinché il
+# syntax-check giri anche senza collection installate. Su un host con le
+# collection presenti, ansible-lint usa quelle reali e i mock sono ignorati.
+profile: moderate
+offline: true
+
+mock_modules:
+  - community.docker.docker_container
+  - community.docker.docker_volume
+  - community.docker.docker_container_exec
+  - community.docker.docker_container_info
+  - community.docker.docker_image
+  - community.docker.docker_image_info
+  - community.docker.docker_network_info
+  - community.general.ipa_user
+  - community.general.ipa_group
+  - community.general.ipa_hbacrule
+  - community.general.ipa_sudorule
+  - ansible.posix.sysctl
+mock_roles:
+  - _common
+  - fw_router
+  - identity_freeipa
+  - identity_keycloak
+  - identity_vault
+  - corp_gitlab
+  - corp_registry
+  - corp_webapp
+  - corp_binaries
+  - corp_ci_runner
+  - prod_postgres
+  - prod_redis
+  - prod_orders_image
+  - prod_k3s
+  - sec_wazuh
+  - sec_suricata
+  - sec_falco
+  - sec_baseline
+  - edge_proxy
+  - dmz_vpn
+  - dmz_bastion
+  - range_scoring
+
+# Deviazioni intenzionali e motivate:
+skip_list:
+  # Le variabili dei ruoli usano prefissi corti e semantici (ipa_, kc_, vault_,
+  # fw_) condivisi con group_vars; il prefisso <rolename>_ completo toglierebbe
+  # leggibilità senza valore.
+  - var-naming[no-role-prefix]
+  # I nomi dei task includono contesto dinamico (host/porta/url) per rendere
+  # l'output dei verify autoesplicativo.
+  - name[casing]
+  - name[template]
+  # 'command -v' è un builtin di shell (preflight); 'systemctl is-active' è una
+  # lettura di stato per asserzione, non gestione del servizio.
+  - command-instead-of-shell
+  - command-instead-of-module
+  # _common è un ruolo helper interno: l'underscore ne segnala la natura non
+  # pubblicabile (contiene solo task riusabili di assert).
+  - role-name

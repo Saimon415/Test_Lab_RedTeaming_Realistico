@@ -1,0 +1,29 @@
+---
+ipa_image: "freeipa/freeipa-server:rocky-9"
+ipa_container: cr-ipa
+ipa_ip: "10.10.40.10"
+ipa_network: cr-identity
+ipa_hostname: "ipa.range.lab"
+ipa_domain: "range.lab"
+ipa_realm: "RANGE.LAB"
+ipa_data_volume: ipa-data
+
+# ATTENZIONE: credenziali di LABORATORIO (placeholder, non segreti reali).
+# Sovrascrivibili via Ansible Vault (vault_ipa_*). Mai usare in produzione.
+ipa_admin_password: "{{ vault_ipa_admin_password | default('ChangeMe-Lab-Admin-01!') }}"
+ipa_dm_password: "{{ vault_ipa_dm_password | default('ChangeMe-Lab-Dir-01!') }}"
+
+# Account di servizio del dominio (consumati da altri servizi del range).
+ipa_service_accounts:
+  - { login: svc-gitlab, first: Svc, last: Gitlab }
+  - { login: svc-vault, first: Svc, last: Vault }
+  - { login: svc-backup, first: Svc, last: Backup }
+
+# Dipendenti simulati (popolano LDAP, target realistici di enum/phishing).
+ipa_users:
+  - { login: a.rossi, first: Anna, last: Rossi, group: developers }
+  - { login: m.bianchi, first: Marco, last: Bianchi, group: developers }
+  - { login: l.verdi, first: Luca, last: Verdi, group: ops }
+  - { login: g.neri, first: Giulia, last: Neri, group: contractors }
+
+ipa_groups: [developers, ops, contractors]

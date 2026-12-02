@@ -1,0 +1,11 @@
+{
+  "web-idor":       "{{ flag_idor | default('FLAG{idor-acme-confidential}') }}",
+  "web-ssrf":       "{{ flag_ssrf | default('FLAG{ssrf-internal-metadata}') }}",
+  "web-lfi":        "{{ flag_lfi | default('FLAG{lfi-dotdotslash-bypass}') }}",
+  "web-ssti":       "{{ flag_ssti | default('FLAG{ssti-jinja-sandbox-escape}') }}",
+  "web-deserial":   "{{ flag_deserial | default('FLAG{pickle-allowlist-bypass}') }}",
+  "db-prod-crown":  "{{ flag_db_prod | default('FLAG{prod-postgres-crown-jewel}') }}",
+  "bin-notesd":     "{{ flag_notesd | default('FLAG{notesd-fnptr-ret2win}') }}",
+  "bin-cfgparse":   "{{ flag_cfgparse | default('FLAG{cfgparse-fmtstr-rop}') }}",
+  "k8s-prod-crown": "{{ flag_k8s_secret | default('FLAG{k8s-rbac-cluster-admin}') }}"
+}

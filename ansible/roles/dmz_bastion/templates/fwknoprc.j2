@@ -1,0 +1,12 @@
+# Config CLIENT fwknop del range — generata da Ansible (dmz_bastion).
+# Copiare sul box attaccante come ~/.fwknoprc (chmod 600), poi bussare con:
+#   fwknop -n range-bastion
+# e subito dopo:  ssh ranger@<host-lan-ip>
+[range-bastion]
+ACCESS                     tcp/22
+SPA_SERVER                 {{ bastion_spa_server | default('EDITARE: IP LAN host') }}
+SPA_SERVER_PORT            {{ bastion_spa_port }}
+KEY_BASE64                 {{ _bastion_key_b64 }}
+HMAC_KEY_BASE64            {{ _bastion_hmac_b64 }}
+USE_HMAC                   Y
+ENCRYPTION_MODE            AES

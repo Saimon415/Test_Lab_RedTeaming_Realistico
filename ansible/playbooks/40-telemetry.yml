@@ -1,0 +1,26 @@
+---
+# Fase E — Telemetria / blue team.
+#   - SIEM/HIDS (Wazuh Manager) e NIDS (Suricata) sull'host Docker.
+#   - Runtime security (Falco) + wazuh-agent sulla VM k8s-node (kernel reale).
+#   - Baseline falsi positivi per ultima: dipende dal manager attivo.
+# Profilo RAM ridotto: manager da solo (Indexer/Dashboard opt-in via
+# wazuh_stack_full). Vedi group_vars/all.yml.
+- name: Telemetria — SIEM (Wazuh) e NIDS (Suricata) sull'host
+  hosts: range_host
+  gather_facts: false
+  roles:
+    - sec_wazuh
+    - sec_suricata
+
+- name: Telemetria — runtime security (Falco + agent) sulla VM
+  hosts: k8s-node
+  become: true
+  gather_facts: true
+  roles:
+    - sec_falco
+
+- name: Telemetria — baseline falsi positivi
+  hosts: range_host
+  gather_facts: false
+  roles:
+    - sec_baseline

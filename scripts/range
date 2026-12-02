@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# range -- entrypoint CLI del ciclo di vita del cyber range.
+# Sottocomandi: up | reset | verify | report | lint
+# Ogni comando che modifica lo stato termina con `verify` (principio 4).
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$HERE/.." && pwd)"
+# shellcheck source=lib.sh
+. "$HERE/lib.sh"
+
+INV="$ROOT/ansible/inventory/hosts.yml"
+
+usage() {
+  cat <<'EOF'
+Usage: range <comando> [opzioni]
+
+Comandi:
+  up                 Provisioning (terraform apply + ansible site.yml), poi verify.
+                     Ordine a stadi: identity -> corporate/ci -> prod -> telemetry.
+  reset [--to TAG]   Ripristino allo snapshot baseline noto-buono, poi verify.
+  verify [--full]    Self-check dei componenti (gate). Con --full esegue l'health
+                     check end-to-end dell'intera infrastruttura (= healthcheck).
+  healthcheck        Smoke test globale del lab: servizi+segmenti, matrice firewall,
+                     identity/SSO/Vault, k3s+microservizi, blue team, flag CTF,
+                     stato clean+vulnerable. Output chiaro, exit code verde/rosso.
+  report --team T --window START/END
+                     Genera il report di debrief di fine esercizio.
+  lint               Check statici del repo (terraform/ansible/shell/yaml).
+
+Tutti i comandi usano strict mode e non proseguono oltre uno step fallito.
+EOF
+}
+
+cmd="${1:-}"; shift || true
+case "$cmd" in
+  up)
+    require terraform ansible-playbook
+    log "terraform apply (reti + VM)"
+    ( cd "$ROOT/terraform" && terraform init -input=false && terraform apply -auto-approve )
+    log "ansible site.yml (a stadi)"
+    ansible-playbook -i "$INV" "$ROOT/ansible/site.yml"
+    log "verify finale"
+    exec "$0" verify
+    ;;
+  reset)
+    require ansible-playbook
+    [ -x "$ROOT/scripts/range_reset.sh" ] || die "reset non ancora disponibile (Fase F): scripts/range_reset.sh mancante"
+    "$ROOT/scripts/range_reset.sh" "$@"
+    exec "$0" verify
+    ;;
+  verify)
+    if [ "${1:-}" = "--full" ]; then
+      exec "$0" healthcheck
+    fi
+    require ansible-playbook
+    exec ansible-playbook -i "$INV" "$ROOT/ansible/playbooks/99-verify.yml"
+    ;;
+  healthcheck)
+    # Smoke test end-to-end dell'intera infra (costruito in Fase F).
+    [ -x "$ROOT/scripts/healthcheck.sh" ] || die "healthcheck non ancora disponibile (Fase F): scripts/healthcheck.sh mancante"
+    exec "$ROOT/scripts/healthcheck.sh" "$@"
+    ;;
+  report)
+    require python3
+    [ -f "$ROOT/scoring/range_report.py" ] || die "report non ancora disponibile (Fase F): scoring/range_report.py mancante"
+    exec python3 "$ROOT/scoring/range_report.py" "$@"
+    ;;
+  lint)
+    exec "$ROOT/scripts/lint.sh"
+    ;;
+  ''|-h|--help|help)
+    usage
+    ;;
+  *)
+    err "comando sconosciuto: $cmd"
+    usage
+    exit 2
+    ;;
+esac

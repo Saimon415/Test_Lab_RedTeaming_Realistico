@@ -1,0 +1,15 @@
+---
+# Self-check VPN: container attivo e interfaccia WireGuard su.
+- name: "verify: container VPN in esecuzione"
+  community.docker.docker_container_info:
+    name: "{{ vpn_container }}"
+  register: _vpn_info
+  failed_when: not (_vpn_info.exists and _vpn_info.container.State.Running)
+
+- name: "verify: interfaccia WireGuard attiva (wg0)"
+  community.docker.docker_container_exec:
+    container: "{{ vpn_container }}"
+    command: wg show wg0
+  register: _wg_show
+  changed_when: false
+  failed_when: _wg_show.rc != 0 or 'wg0' not in _wg_show.stdout

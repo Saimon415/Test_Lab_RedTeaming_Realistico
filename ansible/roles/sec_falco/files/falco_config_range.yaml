@@ -1,0 +1,17 @@
+# Drop-in di configurazione Falco del range (/etc/falco/config.d/).
+# Abilita l'output JSON su file: il wazuh-agent lo legge e lo spedisce al
+# manager preservando i campi (rule, output_fields, priority, ...).
+json_output: true
+json_include_output_property: true
+json_include_tags_property: true
+
+stdout_output:
+  enabled: true
+
+file_output:
+  enabled: true
+  keep_alive: true
+  filename: /var/log/falco/falco.json
+
+syslog_output:
+  enabled: false

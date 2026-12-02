@@ -1,0 +1,21 @@
+---
+# Orchestrazione a stadi del range.
+# Ordine: preflight -> perimetro -> (identity -> corporate -> prod -> telemetry)
+# -> verify globale finale (principio 4: nessuna fase è "fatta" senza check).
+# Le fasi B–F scommenteranno i rispettivi import man mano che vengono aggiunte.
+
+- import_playbook: playbooks/00-preflight.yml # noqa: name[play]
+
+- name: Perimetro e segmentazione (fw_router sull'host)
+  hosts: range_host
+  become: true
+  roles:
+    - fw_router
+
+- import_playbook: playbooks/10-identity.yml # noqa: name[play]
+- import_playbook: playbooks/20-corporate.yml # noqa: name[play]
+- import_playbook: playbooks/30-production.yml # noqa: name[play]
+- import_playbook: playbooks/40-telemetry.yml # noqa: name[play]
+- import_playbook: playbooks/50-edge-scoring.yml # noqa: name[play]
+
+- import_playbook: playbooks/99-verify.yml # noqa: name[play]

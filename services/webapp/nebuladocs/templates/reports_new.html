@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Nuovo report — NebulaDocs{% endblock %}
+{% block content %}
+<h1>Nuovo report</h1>
+<p>Il template supporta i segnaposto <code>{{ '{{ user.username }}' }}</code> e
+   <code>{{ '{{ org.name }}' }}</code>.</p>
+<form method="post" class="card">
+  <label>Template del report
+    <textarea name="template" rows="6">Report per {{ '{{ user.username }}' }} ({{ '{{ org.name }}' }}) — {{ '{{ now }}' }}</textarea>
+  </label>
+  <button>Genera</button>
+</form>
+{% if rendered is not none %}
+<section class="card"><h2>Anteprima</h2><pre>{{ rendered }}</pre></section>
+{% endif %}
+{% endblock %}

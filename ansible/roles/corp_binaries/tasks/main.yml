@@ -1,0 +1,50 @@
+---
+# Build dei binari (multi-stage con gcc) e deploy su ws-dev-1 con notesd come
+# servizio. Le flag sono montate in /flags:ro.
+
+- name: Build dell'immagine dei binari
+  community.docker.docker_image:
+    name: "{{ binaries_image }}"
+    build:
+      path: "{{ binaries_build_dir }}"
+    source: build
+    force_source: true
+
+- name: Directory delle flag su range_host
+  ansible.builtin.file:
+    path: "{{ binaries_flag_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Scrivi i file-flag
+  ansible.builtin.copy:
+    dest: "{{ binaries_flag_dir }}/{{ item.key }}"
+    content: "{{ item.value }}\n"
+    mode: "0644"
+  loop: "{{ binaries_flags | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Container ws-dev-1 (notesd + cfgparse)
+  community.docker.docker_container:
+    name: "{{ binaries_container }}"
+    image: "{{ binaries_image }}"
+    state: started
+    restart_policy: unless-stopped
+    command: ["/usr/local/bin/notesd", "{{ notesd_port }}"]
+    volumes:
+      - "{{ binaries_flag_dir }}:/flags:ro"
+    networks:
+      - name: "{{ binaries_network }}"
+        ipv4_address: "{{ binaries_ip }}"
+    comparisons:
+      networks: strict
+
+- name: Attendi notesd (readiness)
+  ansible.builtin.wait_for:
+    host: "{{ binaries_ip }}"
+    port: "{{ notesd_port }}"
+    timeout: 30
+
+- name: Self-check (gate)
+  ansible.builtin.import_tasks: verify.yml

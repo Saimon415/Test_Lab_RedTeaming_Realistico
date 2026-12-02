@@ -1,0 +1,5 @@
+---
+# Ruolo di sola verifica: non dispiega nulla, prova la matrice veri/falsi
+# positivi del ruleset contro wazuh-logtest del manager.
+- name: Prova della baseline (matrice veri/falsi positivi)
+  ansible.builtin.import_tasks: verify.yml

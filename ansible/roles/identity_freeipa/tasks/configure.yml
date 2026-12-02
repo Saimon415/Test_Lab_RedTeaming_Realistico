@@ -1,0 +1,55 @@
+---
+# Popola il dominio. I moduli community.general.ipa_* leggono IPA_HOST/USER/PASS
+# dall'ambiente; validate_certs=false perché la CA è self-signed interna.
+- name: Configurazione IPA
+  environment:
+    IPA_HOST: "{{ ipa_ip }}"
+    IPA_USER: admin
+    IPA_PASS: "{{ ipa_admin_password }}"
+  block:
+    - name: Gruppi
+      community.general.ipa_group:
+        name: "{{ item }}"
+        validate_certs: false
+      loop: "{{ ipa_groups }}"
+
+    - name: Utenti dipendenti
+      community.general.ipa_user:
+        name: "{{ item.login }}"
+        givenname: "{{ item.first }}"
+        sn: "{{ item.last }}"
+        validate_certs: false
+      loop: "{{ ipa_users }}"
+      loop_control:
+        label: "{{ item.login }}"
+
+    - name: Appartenenza ai gruppi
+      community.general.ipa_group:
+        name: "{{ item.group }}"
+        user: ["{{ item.login }}"]
+        append: true
+        validate_certs: false
+      loop: "{{ ipa_users }}"
+      loop_control:
+        label: "{{ item.login }} -> {{ item.group }}"
+
+    - name: Account di servizio (utenti di sistema)
+      community.general.ipa_user:
+        name: "{{ item.login }}"
+        givenname: "{{ item.first }}"
+        sn: "{{ item.last }}"
+        validate_certs: false
+      loop: "{{ ipa_service_accounts }}"
+      loop_control:
+        label: "{{ item.login }}"
+
+    - name: Regola HBAC — gli ops possono SSH ovunque (accesso legittimo)
+      community.general.ipa_hbacrule:
+        name: ops-ssh-all
+        description: "ops -> sshd su tutti gli host"
+        usercategory: ""
+        hostcategory: all
+        user: [ops]
+        hbacsvc: [sshd]
+        state: present
+        validate_certs: false

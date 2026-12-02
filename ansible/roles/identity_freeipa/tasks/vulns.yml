@@ -1,0 +1,53 @@
+---
+# Vulnerabilità INTENZIONALI del dominio (abilitate da range_vulns_enabled).
+# Livello lab-builder: si introduce la misconfig; l'abuso operativo è nel
+# Playbook. Ogni voce cita la tecnica ATT&CK e la detection prevista.
+
+- name: Vulnerabilità FreeIPA
+  environment:
+    IPA_HOST: "{{ ipa_ip }}"
+    IPA_USER: admin
+    IPA_PASS: "{{ ipa_admin_password }}"
+  block:
+    # T1548.003 — sudo passwordless verso un binario GTFOBins (vim -> shell root).
+    # Detection: Wazuh regola su esecuzione sudo + spawn di shell figlia da vim.
+    - name: "[vuln] sudo passwordless a /usr/bin/vim per developers (T1548.003)"
+      community.general.ipa_sudorule:
+        name: dev-vim-root
+        description: "INTENZIONALE: developers -> sudo vim (privesc GTFOBins)"
+        cmdcategory: ""
+        sudocmd: ["/usr/bin/vim"]
+        user: [developers]
+        hostcategory: all
+        runasusercategory: all
+        state: present
+        validate_certs: false
+
+    # T1550.003 — delega vincolata (S4U2proxy): un servizio può impersonare
+    # utenti verso un altro servizio. Detection: Suricata/Wazuh su ticket S4U
+    # anomali e modifiche a servicedelegationrule nei log IPA.
+    - name: "[vuln] delega vincolata S4U2proxy HTTP/webapp (T1550.003)"
+      community.docker.docker_container_exec:
+        container: "{{ ipa_container }}"
+        command: >-
+          bash -lc "echo '{{ ipa_admin_password }}' | kinit admin &&
+          ipa service-add HTTP/webapp.range.lab --force 2>/dev/null;
+          ipa service-add postgres/pg-prod.range.lab --force 2>/dev/null;
+          ipa servicedelegationtarget-add webapp-deleg-target 2>/dev/null;
+          ipa servicedelegationtarget-add-member --principals=postgres/pg-prod.range.lab webapp-deleg-target 2>/dev/null;
+          ipa servicedelegationrule-add webapp-deleg-rule 2>/dev/null;
+          ipa servicedelegationrule-add-member --principals=HTTP/webapp.range.lab webapp-deleg-rule 2>/dev/null;
+          ipa servicedelegationrule-add-target --servicedelegationtargets=webapp-deleg-target webapp-deleg-rule 2>/dev/null;
+          echo DONE"
+      register: _deleg
+      changed_when: "'DONE' in _deleg.stdout"
+      failed_when: "'DONE' not in _deleg.stdout"
+
+    # Account di servizio sovra-privilegiato (membership in un ruolo di gestione).
+    # Detection: review periodica delle membership + alert su modifiche ai ruoli.
+    - name: "[vuln] svc-backup nel gruppo privilegiato 'ops' (over-permission)"
+      community.general.ipa_group:
+        name: ops
+        user: ["svc-backup"]
+        append: true
+        validate_certs: false

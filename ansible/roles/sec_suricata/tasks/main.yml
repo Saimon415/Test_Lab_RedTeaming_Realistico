@@ -1,0 +1,68 @@
+---
+# Suricata IDS sul bridge della DMZ. Idempotente, restart-safe, self-verifying.
+
+- name: Ricava l'ID della network Docker della DMZ
+  community.docker.docker_network_info:
+    name: "{{ suricata_monitor_docker_net }}"
+  register: _dmz_net
+
+- name: La network della DMZ deve esistere (creata da Terraform)
+  ansible.builtin.assert:
+    that:
+      - _dmz_net.exists
+      - _dmz_net.network.Id is defined
+    fail_msg: >-
+      Network '{{ suricata_monitor_docker_net }}' assente: eseguire prima
+      'terraform apply' (networks.tf) che crea i bridge dei segmenti.
+
+- name: Deriva il nome dell'interfaccia bridge sull'host
+  ansible.builtin.set_fact:
+    suricata_iface: "br-{{ _dmz_net.network.Id[:12] }}"
+
+- name: Directory di config, regole e log (telemetria condivisa)
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ suricata_conf_dir }}"
+    - "{{ suricata_conf_dir }}/rules"
+    - "{{ suricata_log_dir }}"
+
+- name: Regole locali del range
+  ansible.builtin.copy:
+    src: local.rules
+    dest: "{{ suricata_conf_dir }}/rules/local.rules"
+    mode: "0644"
+  notify: Riavvia suricata
+
+- name: Config Suricata (iface risolta)
+  ansible.builtin.template:
+    src: suricata.yaml.j2
+    dest: "{{ suricata_conf_dir }}/suricata.yaml"
+    mode: "0644"
+  notify: Riavvia suricata
+
+- name: Container Suricata (host netns, sniff del bridge DMZ)
+  community.docker.docker_container:
+    name: "{{ suricata_container }}"
+    image: "{{ suricata_image }}"
+    state: started
+    restart_policy: unless-stopped
+    network_mode: host
+    capabilities:
+      - NET_ADMIN
+      - NET_RAW
+      - SYS_NICE
+    command: >-
+      -c /etc/suricata/suricata.yaml -i {{ suricata_iface }} -v
+    volumes:
+      - "{{ suricata_conf_dir }}/suricata.yaml:/etc/suricata/suricata.yaml:ro"
+      - "{{ suricata_conf_dir }}/rules:/var/lib/suricata/rules:ro"
+      - "{{ suricata_log_dir }}:/var/log/suricata"
+
+- name: Applica eventuali riavvii di config prima del gate
+  ansible.builtin.meta: flush_handlers
+
+- name: Self-check (gate)
+  ansible.builtin.import_tasks: verify.yml

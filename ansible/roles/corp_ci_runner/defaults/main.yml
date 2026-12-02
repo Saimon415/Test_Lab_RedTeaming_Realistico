@@ -1,0 +1,13 @@
+---
+ci_runner_gitlab_url: "http://10.10.20.10/"
+ci_runner_registration_token: "{{ vault_gitlab_runner_token | default('lab-runner-reg-token-00000001') }}"
+ci_runner_name: "cr-ci-runner"
+ci_runner_executor: docker
+ci_runner_default_image: "docker:24"
+ci_runner_tags: "range,docker"
+
+# INTENZIONALE (chain C): runner privilegiato con socket Docker montato.
+# Un job CI può così evadere verso l'host. Detection: Falco (container privileged,
+# accesso a /var/run/docker.sock da un container di job).
+ci_runner_privileged: true
+ci_runner_mount_docker_sock: true

@@ -1,0 +1,137 @@
+---
+# Configurazione Vault via API (token root). Tutte le abilitazioni sono
+# guardate dallo stato corrente (idempotenti sul restart).
+- name: Configurazione Vault
+  vars:
+    _hdr: { "X-Vault-Token": "{{ vault_root_token }}" }
+  block:
+    - name: Secrets engine montati
+      ansible.builtin.uri:
+        url: "{{ vault_addr }}/v1/sys/mounts"
+        method: GET
+        headers: "{{ _hdr }}"
+        status_code: [200]
+      register: _mounts
+      no_log: true
+
+    - name: Auth method abilitati
+      ansible.builtin.uri:
+        url: "{{ vault_addr }}/v1/sys/auth"
+        method: GET
+        headers: "{{ _hdr }}"
+        status_code: [200]
+      register: _auths
+      no_log: true
+
+    # ---- PKI root CA (crown jewel) ----
+    - name: PKI root — abilita e genera la Root CA, se assente
+      when: (vault_pki_mount ~ '/') not in _mounts.json.data
+      block:
+        - name: Abilita il secrets engine PKI root
+          ansible.builtin.uri:
+            url: "{{ vault_addr }}/v1/sys/mounts/{{ vault_pki_mount }}"
+            method: POST
+            headers: "{{ _hdr }}"
+            body_format: json
+            body: { type: "pki", config: { max_lease_ttl: "87600h" } }
+            status_code: [204]
+
+        - name: Genera la Root CA interna (TTL 10 anni)
+          ansible.builtin.uri:
+            url: "{{ vault_addr }}/v1/{{ vault_pki_mount }}/root/generate/internal"
+            method: POST
+            headers: "{{ _hdr }}"
+            body_format: json
+            body:
+              common_name: "Range Root CA"
+              ttl: "87600h"
+              key_type: "rsa"
+              key_bits: 4096
+            status_code: [200]
+
+        - name: Configura gli URL della CA
+          ansible.builtin.uri:
+            url: "{{ vault_addr }}/v1/{{ vault_pki_mount }}/config/urls"
+            method: POST
+            headers: "{{ _hdr }}"
+            body_format: json
+            body:
+              issuing_certificates: ["{{ vault_addr }}/v1/{{ vault_pki_mount }}/ca"]
+              crl_distribution_points: ["{{ vault_addr }}/v1/{{ vault_pki_mount }}/crl"]
+            status_code: [204, 200]
+
+    # ---- KV v2 ----
+    - name: KV v2 — abilita, se assente
+      ansible.builtin.uri:
+        url: "{{ vault_addr }}/v1/sys/mounts/{{ vault_kv_mount }}"
+        method: POST
+        headers: "{{ _hdr }}"
+        body_format: json
+        body: { type: "kv", options: { version: "2" } }
+        status_code: [204]
+      when: (vault_kv_mount ~ '/') not in _mounts.json.data
+
+    - name: Scrivi un segreto applicativo (credenziali DB di prod)
+      ansible.builtin.uri:
+        url: "{{ vault_addr }}/v1/{{ vault_kv_mount }}/data/prod/db"
+        method: POST
+        headers: "{{ _hdr }}"
+        body_format: json
+        body:
+          data:
+            username: "app"
+            password: "Lab-Prod-DB-0001!"
+        status_code: [200]
+      no_log: true
+
+    # ---- Policy di base (least privilege) ----
+    - name: Policy 'app-read' (sola lettura del segreto di prod)
+      ansible.builtin.uri:
+        url: "{{ vault_addr }}/v1/sys/policies/acl/app-read"
+        method: POST
+        headers: "{{ _hdr }}"
+        body_format: json
+        body:
+          policy: |
+            path "{{ vault_kv_mount }}/data/prod/*" { capabilities = ["read"] }
+        status_code: [204]
+
+    # ---- Auth OIDC (Keycloak) ----
+    - name: OIDC — abilita l'auth method, se assente
+      ansible.builtin.uri:
+        url: "{{ vault_addr }}/v1/sys/auth/oidc"
+        method: POST
+        headers: "{{ _hdr }}"
+        body_format: json
+        body: { type: "oidc" }
+        status_code: [204]
+      when: "'oidc/' not in _auths.json.data"
+
+    - name: OIDC — configura il discovery verso Keycloak
+      ansible.builtin.uri:
+        url: "{{ vault_addr }}/v1/auth/oidc/config"
+        method: POST
+        headers: "{{ _hdr }}"
+        body_format: json
+        body:
+          oidc_discovery_url: "{{ vault_oidc_discovery }}"
+          oidc_client_id: "{{ vault_oidc_client_id }}"
+          oidc_client_secret: "{{ vault_oidc_client_secret }}"
+          default_role: "dev"
+        status_code: [204]
+      no_log: true
+
+    - name: OIDC — ruolo 'dev' least-privilege (stato pulito)
+      ansible.builtin.uri:
+        url: "{{ vault_addr }}/v1/auth/oidc/role/dev"
+        method: POST
+        headers: "{{ _hdr }}"
+        body_format: json
+        body:
+          user_claim: "sub"
+          allowed_redirect_uris: "{{ vault_oidc_redirect_uris }}"
+          bound_audiences: ["vault"]
+          oidc_scopes: ["openid"]
+          token_policies: ["app-read"]
+          token_ttl: "1h"
+        status_code: [204]

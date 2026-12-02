@@ -1,0 +1,21 @@
+---
+vault_image: "hashicorp/vault:1.16"
+vault_container: cr-vault
+vault_ip: "10.10.40.30"
+vault_network: cr-identity
+vault_port: 8200
+vault_addr: "http://10.10.40.30:8200"
+vault_data_volume: vault-data
+vault_config_dir: /opt/cyber-range/vault/config # su range_host
+vault_secrets_dir: /opt/cyber-range/vault/secrets # su range_host, 0700, gitignored
+
+vault_pki_mount: pki_root
+vault_kv_mount: kv
+
+# OIDC (Keycloak) come auth method di Vault.
+vault_oidc_discovery: "http://10.10.40.20:8080/realms/range"
+vault_oidc_client_id: "vault"
+vault_oidc_client_secret: "{{ vault_kc_vault_secret | default('lab-vault-secret-0001') }}"
+vault_oidc_redirect_uris:
+  - "https://vault.range.lab:8200/ui/vault/auth/oidc/oidc/callback"
+  - "http://10.10.40.30:8200/oidc/callback"

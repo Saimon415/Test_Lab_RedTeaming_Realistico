@@ -1,0 +1,11 @@
+---
+# Fase B — Identity. Eseguito su range_host (crea i container e li configura
+# via API dall'host). Ordine: FreeIPA (DNS/Kerberos/CA) -> Keycloak (OIDC) ->
+# Vault (PKI/auth OIDC, che dipende dal discovery di Keycloak).
+- name: Identity — FreeIPA, Keycloak, Vault
+  hosts: range_host
+  gather_facts: false
+  roles:
+    - identity_freeipa
+    - identity_keycloak
+    - identity_vault

@@ -1,0 +1,47 @@
+# Regole Falco del range (kill chain C: pipeline -> RBAC -> escape container).
+# Autosufficienti: non dipendono da macro/list del ruleset di default, cosi'
+# `falco --validate` le convalida da sole. I nomi delle regole sono allineati
+# alle regole di correlazione Wazuh (100120, 100302).
+
+- macro: range_open_read
+  condition: (evt.type in (open, openat, openat2) and evt.is_open_read = true and fd.typechar = 'f')
+
+# Gioiello della corona: lettura di un file flag del range.
+# Allineata alle regole Wazuh 100000 (baseline scoring) e 100120 (crown jewel).
+- rule: Range flag file accessed
+  desc: Lettura di un file sotto /flags (flag del range)
+  condition: range_open_read and fd.name startswith /flags/
+  output: >-
+    Range flag file accessed (proc=%proc.name file=%fd.name
+    container=%container.name image=%container.image.repository
+    user=%user.name)
+  priority: CRITICAL
+  tags: [range, killchain_c, filesystem, mitre_T1213]
+
+# Mount sensibile dell'host dentro un container: indicatore di escape.
+# Il nome contiene "Sensitive mount" per la regola Wazuh 100302.
+- rule: "Range: Sensitive mount in container"
+  desc: Mount di un path sensibile dell'host in un container (possibile escape)
+  condition: >-
+    evt.type = mount and container.id != host and
+    (evt.arg.source startswith /proc or
+     evt.arg.source = / or
+     evt.arg.source contains docker.sock or
+     evt.arg.source startswith /var/lib/kubelet)
+  output: >-
+    Sensitive mount in container (source=%evt.arg.source dest=%evt.arg.dest
+    container=%container.name image=%container.image.repository)
+  priority: CRITICAL
+  tags: [range, killchain_c, mitre_T1611]
+
+# nsenter / cambio di namespace da un container (tecnica di escape).
+- rule: "Range: Change thread namespace"
+  desc: setns da un processo containerizzato (breakout verso l'host)
+  condition: >-
+    evt.type = setns and container.id != host and
+    not proc.name in (runc, containerd, containerd-shim, dockerd, k3s)
+  output: >-
+    Change thread namespace (proc=%proc.name container=%container.name
+    image=%container.image.repository)
+  priority: CRITICAL
+  tags: [range, killchain_c, mitre_T1611]

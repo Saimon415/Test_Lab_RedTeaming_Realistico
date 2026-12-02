@@ -1,0 +1,74 @@
+---
+# Wazuh Manager del range. Idempotente, restart-safe (restart_policy +
+# config rigenerata deterministicamente), self-verifying (gate verify.yml).
+
+- name: Directory di stato su host (config + telemetria condivisa)
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /opt/cr-range/wazuh
+    - /opt/cr-range/telemetry/suricata
+    - /opt/cr-range/telemetry/vault
+    - /opt/cr-range/telemetry/k3s
+    - /opt/cr-range/telemetry/falco
+
+- name: Config del manager (ossec.conf)
+  ansible.builtin.template:
+    src: ossec.conf.j2
+    dest: /opt/cr-range/wazuh/ossec.conf
+    mode: "0644"
+  notify: Riavvia wazuh manager
+
+- name: Decoder locali del range
+  ansible.builtin.copy:
+    src: local_decoder.xml
+    dest: /opt/cr-range/wazuh/local_decoder.xml
+    mode: "0644"
+  notify: Riavvia wazuh manager
+
+- name: Regole locali del range
+  ansible.builtin.copy:
+    src: local_rules.xml
+    dest: /opt/cr-range/wazuh/local_rules.xml
+    mode: "0644"
+  notify: Riavvia wazuh manager
+
+- name: Container Wazuh Manager
+  community.docker.docker_container:
+    name: "{{ wazuh_container }}"
+    image: "{{ wazuh_manager_image }}"
+    state: started
+    restart_policy: unless-stopped
+    hostname: wazuh
+    networks:
+      - name: "{{ wazuh_network }}"
+        ipv4_address: "{{ wazuh_ip }}"
+    comparisons:
+      networks: strict
+    volumes:
+      - "/opt/cr-range/wazuh/ossec.conf:/var/ossec/etc/ossec.conf:ro"
+      - "/opt/cr-range/wazuh/local_rules.xml:/var/ossec/etc/rules/local_rules.xml:ro"
+      - "/opt/cr-range/wazuh/local_decoder.xml:/var/ossec/etc/decoders/local_decoder.xml:ro"
+      - "/opt/cr-range/telemetry:/var/ossec/logs/range:ro"
+    ulimits:
+      - "nofile:65536:65536"
+
+- name: Attendi il manager (porta agent)
+  ansible.builtin.wait_for:
+    host: "{{ wazuh_ip }}"
+    port: "{{ wazuh_agent_port }}"
+    timeout: 120
+
+# Indexer + Dashboard: OPT-IN (profilo pieno). Di default non vengono creati
+# per rispettare il budget RAM del profilo ridotto.
+- name: Stack completo (Indexer + Dashboard) — opt-in
+  when: wazuh_stack_full | bool
+  ansible.builtin.include_tasks: stack_full.yml
+
+- name: Applica eventuali riavvii di config prima del gate
+  ansible.builtin.meta: flush_handlers
+
+- name: Self-check (gate)
+  ansible.builtin.import_tasks: verify.yml

@@ -1,0 +1,50 @@
+---
+# PostgreSQL di produzione. init.sql gira solo al primo bootstrap (volume vuoto):
+# restart-safe. Contiene la flag crown-jewel in app_secrets.
+
+- name: Directory initdb su range_host
+  ansible.builtin.file:
+    path: "{{ pg_initdb_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Render dello script di init
+  ansible.builtin.template:
+    src: initdb.sql.j2
+    dest: "{{ pg_initdb_dir }}/init.sql"
+    mode: "0644"
+
+- name: Volume dati di pg-prod
+  community.docker.docker_volume:
+    name: "{{ pg_data_volume }}"
+
+- name: Container PostgreSQL
+  community.docker.docker_container:
+    name: "{{ pg_container }}"
+    image: "{{ pg_image }}"
+    state: started
+    restart_policy: unless-stopped
+    env:
+      POSTGRES_PASSWORD: "{{ pg_superuser_password }}"
+      POSTGRES_DB: "{{ pg_database }}"
+    volumes:
+      - "{{ pg_data_volume }}:/var/lib/postgresql/data"
+      - "{{ pg_initdb_dir }}:/docker-entrypoint-initdb.d:ro"
+    networks:
+      - name: "{{ pg_network }}"
+        ipv4_address: "{{ pg_ip }}"
+    comparisons:
+      networks: strict
+
+- name: Attendi che PostgreSQL accetti connessioni (readiness)
+  community.docker.docker_container_exec:
+    container: "{{ pg_container }}"
+    command: pg_isready -U postgres -d {{ pg_database }}
+  register: _pg_ready
+  retries: 30
+  delay: 3
+  until: _pg_ready.rc == 0
+  changed_when: false
+
+- name: Self-check (gate)
+  ansible.builtin.import_tasks: verify.yml

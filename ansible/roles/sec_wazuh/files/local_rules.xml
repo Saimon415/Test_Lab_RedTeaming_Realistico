@@ -1,0 +1,185 @@
+<!--
+  Regole di detection del range, mappate alle 3 kill chain del design e a
+  MITRE ATT&CK. Id locali (>=100000) per non collidere con il ruleset Wazuh.
+
+  Sensori:
+    - Falco (JSON)      : runtime dei container / host delle VM
+    - Suricata (EVE)    : NIDS sul perimetro (DMZ)
+    - Vault audit (JSON): abuso della PKI / escalation di policy
+    - k3s audit (JSON)  : abuso RBAC nel cluster
+    - webapp (JSON/txt) : tentativi di exploit applicativo
+
+  Livelli: 12 = gioiello della corona toccato (flag/CA), 10 = exploit riuscito,
+  7-8 = attività sospetta, 0 = rumore benigno atteso (baseline falsi positivi).
+-->
+<group name="range,">
+
+  <!-- ============================================================= -->
+  <!-- Baseline / soppressione falsi positivi (modalita' pulita)     -->
+  <!-- Portano a livello 0 le attivita' lecite ricorrenti del range. -->
+  <!-- ============================================================= -->
+  <rule id="100000" level="0">
+    <field name="rule">Range flag file accessed</field>
+    <field name="output_fields.proc.name">^(wazuh-logtest|grader|scoring)$</field>
+    <description>Baseline: lettura flag dal motore di scoring (atteso)</description>
+  </rule>
+
+  <rule id="100001" level="0">
+    <decoded_as>json</decoded_as>
+    <field name="event_type">^http$</field>
+    <field name="http.url">^/healthz|^/livez|^/readyz</field>
+    <description>Baseline: health-check HTTP perimetrale (atteso)</description>
+  </rule>
+
+  <!-- La soppressione della shell nei container ops e' una regola FIGLIA di
+       100300 (if_sid): e' l'idioma Wazuh corretto per azzerare un falso
+       positivo senza disabilitare la regola padre. Vedi rule id=100002 sotto. -->
+
+  <!-- ============================================================= -->
+  <!-- Kill chain A: Web (NebulaDocs) -> DB di produzione            -->
+  <!-- ============================================================= -->
+  <rule id="100100" level="10">
+    <decoded_as>json</decoded_as>
+    <field name="alert.signature_id">^31000(01|02|03|04|05)$</field>
+    <description>KC-A: exploit web rilevato da Suricata ($(alert.signature))</description>
+    <group>attack,web,killchain_a,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="100101" level="10">
+    <if_sid>100100</if_sid>
+    <field name="alert.signature">SSRF|metadata|169\.254\.169\.254</field>
+    <description>KC-A: SSRF verso endpoint interno/metadata</description>
+    <group>attack,web,ssrf,killchain_a,</group>
+    <mitre>
+      <id>T1190</id>
+      <id>T1212</id>
+    </mitre>
+  </rule>
+
+  <rule id="100110" level="10">
+    <decoder>nebuladocs-sec-fields</decoder>
+    <field name="event">bypass</field>
+    <description>KC-A: filtro webapp aggirato ($(attack)) su $(route) da $(srcuser)</description>
+    <group>attack,web,killchain_a,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="100120" level="12">
+    <decoded_as>json</decoded_as>
+    <field name="rule">Range flag file accessed</field>
+    <field name="output_fields.proc.name">^(python|python3|gunicorn|psql|orders-api)$</field>
+    <description>KC-A: gioiello della corona — flag/DB prod letto da un processo applicativo</description>
+    <group>attack,crown_jewel,killchain_a,</group>
+    <mitre>
+      <id>T1213</id>
+    </mitre>
+  </rule>
+
+  <!-- ============================================================= -->
+  <!-- Kill chain B: SSO/OIDC (Keycloak) -> Vault / Root CA          -->
+  <!-- ============================================================= -->
+  <rule id="100200" level="8">
+    <decoded_as>json</decoded_as>
+    <field name="type">^CODE_TO_TOKEN_ERROR$|^LOGIN_ERROR$</field>
+    <field name="error">invalid_redirect_uri|invalid_client</field>
+    <description>KC-B: abuso del client OIDC Keycloak (redirect/audience sospetti)</description>
+    <group>attack,oidc,killchain_b,</group>
+    <mitre>
+      <id>T1550</id>
+    </mitre>
+  </rule>
+
+  <rule id="100210" level="10">
+    <decoded_as>json</decoded_as>
+    <field name="request.operation">^update$</field>
+    <field name="request.path">^sys/policies/|^auth/token/create</field>
+    <field name="auth.display_name">oidc-</field>
+    <description>KC-B: escalation di policy su Vault da identita' OIDC</description>
+    <group>attack,vault,killchain_b,</group>
+    <mitre>
+      <id>T1098</id>
+    </mitre>
+  </rule>
+
+  <rule id="100220" level="12">
+    <decoded_as>json</decoded_as>
+    <field name="request.path">^pki_root/|^pki/root/</field>
+    <field name="request.operation">^(update|create)$</field>
+    <description>KC-B: gioiello della corona — operazione sulla Root CA di Vault</description>
+    <group>attack,crown_jewel,pki,killchain_b,</group>
+    <mitre>
+      <id>T1552</id>
+      <id>T1649</id>
+    </mitre>
+  </rule>
+
+  <!-- ============================================================= -->
+  <!-- Kill chain C: Pipeline CI -> RBAC k3s -> container escape     -->
+  <!-- ============================================================= -->
+  <rule id="100300" level="7">
+    <decoded_as>json</decoded_as>
+    <field name="rule">Terminal shell in container</field>
+    <description>KC-C: shell interattiva aperta in un container ($(output_fields.container.name))</description>
+    <group>attack,container,killchain_c,</group>
+    <mitre>
+      <id>T1059</id>
+    </mitre>
+  </rule>
+
+  <!-- Baseline/soppressione: shell nei container ops autorizzati -> livello 0. -->
+  <rule id="100002" level="0">
+    <if_sid>100300</if_sid>
+    <field name="output_fields.container.image.repository">registry\.range\.lab/ops/</field>
+    <description>Baseline: shell operativa in container ops autorizzati (atteso)</description>
+  </rule>
+
+  <rule id="100301" level="10">
+    <decoded_as>json</decoded_as>
+    <field name="rule">Launch Privileged Container|Privileged container</field>
+    <description>KC-C: avvio di container privilegiato (potenziale escape)</description>
+    <group>attack,container,privilege_escalation,killchain_c,</group>
+    <mitre>
+      <id>T1611</id>
+    </mitre>
+  </rule>
+
+  <rule id="100302" level="12">
+    <decoded_as>json</decoded_as>
+    <field name="rule">Change thread namespace|Sensitive mount|Mount host filesystem|nsenter</field>
+    <description>KC-C: gioiello della corona — indicatore di container escape verso l'host</description>
+    <group>attack,container_escape,killchain_c,</group>
+    <mitre>
+      <id>T1611</id>
+    </mitre>
+  </rule>
+
+  <rule id="100310" level="10">
+    <decoded_as>json</decoded_as>
+    <field name="verb">^(create|update)$</field>
+    <field name="objectRef.resource">^(clusterrolebindings|rolebindings)$</field>
+    <field name="user.username">system:serviceaccount:shopfront:ci-deployer</field>
+    <description>KC-C: la SA ci-deployer modifica RBAC (abuso di cluster-admin)</description>
+    <group>attack,k8s,privilege_escalation,killchain_c,</group>
+    <mitre>
+      <id>T1098</id>
+    </mitre>
+  </rule>
+
+  <rule id="100311" level="12">
+    <decoded_as>json</decoded_as>
+    <field name="objectRef.resource">^secrets$</field>
+    <field name="objectRef.name">prod-crown</field>
+    <field name="verb">^get$</field>
+    <description>KC-C: gioiello della corona — lettura del Secret prod-crown in k3s</description>
+    <group>attack,k8s,crown_jewel,killchain_c,</group>
+    <mitre>
+      <id>T1552</id>
+    </mitre>
+  </rule>
+
+</group>

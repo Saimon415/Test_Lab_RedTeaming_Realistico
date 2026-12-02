@@ -1,0 +1,14 @@
+---
+# Self-check: l'immagine è stata costruita e il tar esportato (prima
+# dell'import su containerd/k3s). Principio 4: dimostrare prima di dichiarare.
+- name: "verify: immagine orders-api presente"
+  community.docker.docker_image_info:
+    name: "{{ orders_image }}"
+  register: _orders_img
+  failed_when: _orders_img.images | length == 0
+
+- name: "verify: tar dell'immagine esportato e non vuoto"
+  ansible.builtin.stat:
+    path: "{{ orders_image_tar }}"
+  register: _orders_tar
+  failed_when: not _orders_tar.stat.exists or _orders_tar.stat.size == 0

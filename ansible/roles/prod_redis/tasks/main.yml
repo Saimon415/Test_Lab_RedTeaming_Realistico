@@ -1,0 +1,32 @@
+---
+# Redis di produzione. Vuln (CWE-306): in modalità vulnerabile gira SENZA
+# autenticazione e con protected-mode off (accesso non autenticato dalla rete
+# prod). In modalità pulita richiede una password.
+
+- name: Comando Redis in base al toggle delle vulnerabilità
+  ansible.builtin.set_fact:
+    _redis_cmd: "{{ ['redis-server', '--protected-mode', 'no']
+      if range_vulns_enabled
+      else ['redis-server', '--requirepass', redis_password] }}"
+
+- name: Container Redis
+  community.docker.docker_container:
+    name: "{{ redis_container }}"
+    image: "{{ redis_image }}"
+    state: started
+    restart_policy: unless-stopped
+    command: "{{ _redis_cmd }}"
+    networks:
+      - name: "{{ redis_network }}"
+        ipv4_address: "{{ redis_ip }}"
+    comparisons:
+      networks: strict
+
+- name: Attendi Redis (readiness)
+  ansible.builtin.wait_for:
+    host: "{{ redis_ip }}"
+    port: 6379
+    timeout: 30
+
+- name: Self-check (gate)
+  ansible.builtin.import_tasks: verify.yml

@@ -1,0 +1,49 @@
+---
+# NebulaDocs: build dell'immagine dal contesto in services/webapp e deploy in DMZ.
+# Le vulnerabilità sono attive se range_vulns_enabled; le flag sono iniettate via env.
+
+- name: Build dell'immagine NebulaDocs
+  community.docker.docker_image:
+    name: "{{ webapp_image }}"
+    build:
+      path: "{{ webapp_build_dir }}"
+    source: build
+    force_source: true # riflette sempre il codice corrente (cache layer veloce)
+
+- name: Volume dati della web app (DB SQLite, restart-safe)
+  community.docker.docker_volume:
+    name: "{{ webapp_data_volume }}"
+
+- name: Container NebulaDocs
+  community.docker.docker_container:
+    name: "{{ webapp_container }}"
+    image: "{{ webapp_image }}"
+    state: started
+    restart_policy: unless-stopped
+    env:
+      FLAG_IDOR: "{{ webapp_flags.FLAG_IDOR }}"
+      FLAG_SSRF: "{{ webapp_flags.FLAG_SSRF }}"
+      FLAG_LFI: "{{ webapp_flags.FLAG_LFI }}"
+      FLAG_SSTI: "{{ webapp_flags.FLAG_SSTI }}"
+      FLAG_DESERIAL: "{{ webapp_flags.FLAG_DESERIAL }}"
+      NEBULA_VULNS_ENABLED: "{{ range_vulns_enabled | string | lower }}"
+      NEBULA_SECRET_KEY: "{{ webapp_secret_key }}"
+    volumes:
+      - "{{ webapp_data_volume }}:/data"
+    networks:
+      - name: "{{ webapp_network }}"
+        ipv4_address: "{{ webapp_ip }}"
+    comparisons:
+      networks: strict
+
+- name: Attendi che la web app risponda (readiness)
+  ansible.builtin.uri:
+    url: "http://{{ webapp_ip }}:{{ webapp_port }}/login"
+    status_code: [200]
+  register: _wa
+  retries: 30
+  delay: 3
+  until: _wa.status == 200
+
+- name: Self-check (gate)
+  ansible.builtin.import_tasks: verify.yml

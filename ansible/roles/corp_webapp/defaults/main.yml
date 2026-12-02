@@ -1,0 +1,18 @@
+---
+webapp_image: "cr/nebuladocs:latest"
+# Contesto di build stabile rispetto a inventory_dir (ansible/inventory).
+webapp_build_dir: "{{ inventory_dir }}/../../services/webapp"
+webapp_container: cr-webapp
+webapp_ip: "10.10.10.20" # DMZ
+webapp_network: cr-dmz
+webapp_port: 8000
+webapp_data_volume: webapp-data
+webapp_secret_key: "{{ vault_webapp_secret_key | default('lab-nebula-secret-0001') }}"
+
+# Flag CTF della web app (centralizzate in Fase F; placeholder qui).
+webapp_flags:
+  FLAG_IDOR: "{{ flag_idor | default('FLAG{idor-acme-confidential}') }}"
+  FLAG_SSRF: "{{ flag_ssrf | default('FLAG{ssrf-internal-metadata}') }}"
+  FLAG_LFI: "{{ flag_lfi | default('FLAG{lfi-dotdotslash-bypass}') }}"
+  FLAG_SSTI: "{{ flag_ssti | default('FLAG{ssti-jinja-sandbox-escape}') }}"
+  FLAG_DESERIAL: "{{ flag_deserial | default('FLAG{pickle-allowlist-bypass}') }}"

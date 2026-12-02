@@ -1,0 +1,16 @@
+---
+# Fase D — Production. Datastore e build immagine su range_host; k3s e
+# microservizi sul nodo VM (dove serve un kernel reale per l'escape).
+- name: Production — datastore e immagine microservizio
+  hosts: range_host
+  gather_facts: false
+  roles:
+    - prod_postgres
+    - prod_redis
+    - prod_orders_image
+
+- name: Production — k3s e microservizi
+  hosts: k8s-node
+  gather_facts: true
+  roles:
+    - prod_k3s
