@@ -26,10 +26,14 @@
     tmpfs: ["/run", "/tmp"]
     env:
       IPA_SERVER_HOSTNAME: "{{ ipa_hostname }}"
+      # --skip-mem-check: su host con cgroup v2 (Debian 13/Parrot) ipa-server-install
+      # non riesce a leggere la RAM disponibile e aborta subito con
+      # "Unable to determine the amount of available RAM". L'host ne ha a sufficienza
+      # (~2 GB bastano, qui 30 GB): e' un bug di RILEVAZIONE, non una carenza.
       IPA_SERVER_INSTALL_OPTS: >-
         --unattended --realm={{ ipa_realm }} --domain={{ ipa_domain }}
         --ds-password={{ ipa_dm_password }} --admin-password={{ ipa_admin_password }}
-        --setup-dns --no-forwarders --no-ntp --no-host-dns
+        --setup-dns --no-forwarders --no-ntp --no-host-dns --skip-mem-check
     networks:
       - name: "{{ ipa_network }}"
         ipv4_address: "{{ ipa_ip }}"
