@@ -125,7 +125,8 @@ fi
 log "Controllo prerequisiti VM libvirt"
 _uri="$(sed -n 's/^[[:space:]]*libvirt_uri[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$tfvars")";  _uri="${_uri:-qemu:///system}"
 _pool="$(sed -n 's/^[[:space:]]*libvirt_pool[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$tfvars")"; _pool="${_pool:-default}"
-_img="$(sed -n 's/^[[:space:]]*vm_base_image[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$tfvars")"; _img="${_img:-/var/lib/libvirt/images/debian-12-genericcloud-amd64.qcow2}"
+_img_ci="$(sed -n 's/^[[:space:]]*vm_image_ci_runner[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$tfvars")";  _img_ci="${_img_ci:-/var/lib/libvirt/images/cr-base-ci-runner.qcow2}"
+_img_k8s="$(sed -n 's/^[[:space:]]*vm_image_k8s_node[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$tfvars")"; _img_k8s="${_img_k8s:-/var/lib/libvirt/images/cr-base-k8s-node.qcow2}"
 
 command -v mkisofs >/dev/null 2>&1 || die "$(printf '%s\n' \
   "'mkisofs' assente: il provider libvirt lo invoca per creare l'ISO cloud-init." \
@@ -144,11 +145,14 @@ _pstate="$(virsh -c "$_uri" pool-info "$_pool" 2>/dev/null | awk -F': *' '/^Stat
   "Storage pool libvirt '$_pool' presente ma non attivo (stato: ${_pstate:-ignoto}). Avvialo:" \
   "  sudo virsh pool-start $_pool && sudo virsh pool-autostart $_pool")"
 
-[ -f "$_img" ] || die "$(printf '%s\n' \
-  "Immagine base VM assente: $_img" \
-  "Dev'essere una qcow2 PRE-BAKED (qemu-guest-agent + python3 + software per ruolo):" \
-  "le reti interne non hanno egress. Istruzioni: docs/IMAGES.md.")"
-log "OK   - prerequisiti VM libvirt (mkisofs, pool '$_pool', immagine base)"
+for _pair in "ci-runner:$_img_ci" "k8s-node:$_img_k8s"; do
+  _r="${_pair%%:*}"; _f="${_pair#*:}"
+  [ -f "$_f" ] || die "$(printf '%s\n' \
+    "Immagine base VM '$_r' assente: $_f" \
+    "Costruiscila (su un host con rete): sudo ./services/images/build.sh $_r" \
+    "Dettagli: services/images/README.md e docs/IMAGES.md.")"
+done
+log "OK   - prerequisiti VM libvirt (mkisofs, pool '$_pool', immagini pre-baked)"
 
 # ---- provisioning + verify ----
 log "Provisioning del range (terraform + ansible + verify)"

@@ -3,12 +3,20 @@
 #   - ci-runner : runner GitLab privilegiato (escape dal job container)
 #   - k8s-node  : nodo k3s (escape dal pod / abuso RBAC)
 
+locals {
+  # Immagine base PRE-BAKED per ciascun VM: i due ruoli hanno software diverso.
+  vm_images = {
+    "ci-runner" = var.vm_image_ci_runner
+    "k8s-node"  = var.vm_image_k8s_node
+  }
+}
+
 resource "libvirt_volume" "vm" {
   for_each = var.vms
 
   name   = "cr-${each.key}.qcow2"
   pool   = var.libvirt_pool
-  source = var.vm_base_image
+  source = local.vm_images[each.key]
   format = "qcow2"
 }
 

@@ -8,6 +8,26 @@ a configurare rete, hostname e chiave SSH (vedi `terraform/templates/`).
 Si consiglia di costruirle con Packer o `virt-customize` partendo da
 `debian-12-genericcloud-amd64.qcow2`.
 
+## Build automatica (consigliata)
+
+Lo script `services/images/build.sh` costruisce le due immagini **per ruolo**
+con `virt-customize`. Da un host **con rete** (anche lo stesso del range):
+
+```bash
+sudo apt-get install -y libguestfs-tools qemu-utils curl
+cd services/images
+sudo ./build.sh all     # oppure: ci-runner | k8s-node
+```
+
+Output ai path attesi da Terraform (variabili `vm_image_ci_runner` /
+`vm_image_k8s_node`):
+
+- `/var/lib/libvirt/images/cr-base-ci-runner.qcow2`
+- `/var/lib/libvirt/images/cr-base-k8s-node.qcow2`
+
+Dettagli, variabili e caveat in `services/images/README.md`. Dopo la build,
+`sudo ./setup.sh` (il preflight verifica che entrambe le immagini esistano).
+
 ## Comune a tutte le VM
 
 - `qemu-guest-agent` (snapshot consistenti via fsfreeze + fact Ansible)

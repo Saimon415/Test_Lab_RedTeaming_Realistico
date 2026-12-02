@@ -16,14 +16,21 @@ variable "libvirt_pool" {
   default     = "default"
 }
 
-variable "vm_base_image" {
-  description = <<-EOT
-    Path/URL dell'immagine cloud base (qcow2) per le VM. L'immagine deve essere
-    PRE-BAKED con qemu-guest-agent e python3: le reti interne non hanno egress,
-    quindi non è possibile installare pacchetti al boot.
-  EOT
+# Immagini PRE-BAKED per RUOLO (i due VM hanno software diverso). Vanno costruite
+# con services/images/build.sh: le reti interne non hanno egress, quindi tutto il
+# software (docker/gitlab-runner, k3s/falco/wazuh-agent) dev'essere gia' dentro.
+# NB: il path dell'immagine base NON deve coincidere col nome del volume creato
+# da libvirt nel pool (cr-<vm>.qcow2), da qui il prefisso cr-base-*.
+variable "vm_image_ci_runner" {
+  description = "Immagine qcow2 pre-baked per ci-runner (Docker + gitlab-runner)."
   type        = string
-  default     = "/var/lib/libvirt/images/debian-12-genericcloud-amd64.qcow2"
+  default     = "/var/lib/libvirt/images/cr-base-ci-runner.qcow2"
+}
+
+variable "vm_image_k8s_node" {
+  description = "Immagine qcow2 pre-baked per k8s-node (k3s air-gap + Falco + wazuh-agent)."
+  type        = string
+  default     = "/var/lib/libvirt/images/cr-base-k8s-node.qcow2"
 }
 
 variable "domain" {
