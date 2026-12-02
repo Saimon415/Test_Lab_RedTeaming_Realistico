@@ -127,6 +127,7 @@ _uri="$(sed -n 's/^[[:space:]]*libvirt_uri[[:space:]]*=[[:space:]]*"\([^"]*\)".*
 _pool="$(sed -n 's/^[[:space:]]*libvirt_pool[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$tfvars")"; _pool="${_pool:-default}"
 _img_ci="$(sed -n 's/^[[:space:]]*vm_image_ci_runner[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$tfvars")";  _img_ci="${_img_ci:-/var/lib/libvirt/images/cr-base-ci-runner.qcow2}"
 _img_k8s="$(sed -n 's/^[[:space:]]*vm_image_k8s_node[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$tfvars")"; _img_k8s="${_img_k8s:-/var/lib/libvirt/images/cr-base-k8s-node.qcow2}"
+_img_ipa="$(sed -n 's/^[[:space:]]*vm_image_ipa[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$tfvars")"; _img_ipa="${_img_ipa:-/var/lib/libvirt/images/cr-base-ipa.qcow2}"
 
 command -v mkisofs >/dev/null 2>&1 || die "$(printf '%s\n' \
   "'mkisofs' assente: il provider libvirt lo invoca per creare l'ISO cloud-init." \
@@ -149,7 +150,7 @@ if ! virsh -c "$_uri" pool-list --name 2>/dev/null | grep -qx "$_pool"; then
     "  sudo virsh pool-start $_pool && sudo virsh pool-autostart $_pool")"
 fi
 
-for _pair in "ci-runner:$_img_ci" "k8s-node:$_img_k8s"; do
+for _pair in "ci-runner:$_img_ci" "k8s-node:$_img_k8s" "ipa:$_img_ipa"; do
   _r="${_pair%%:*}"; _f="${_pair#*:}"
   [ -f "$_f" ] || die "$(printf '%s\n' \
     "Immagine base VM '$_r' assente: $_f" \

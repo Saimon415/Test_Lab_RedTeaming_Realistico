@@ -7,6 +7,7 @@ libvirt_pool = "default"
 # Immagini base PRE-BAKED per ruolo (costruiscile con services/images/build.sh).
 vm_image_ci_runner = "/var/lib/libvirt/images/cr-base-ci-runner.qcow2"
 vm_image_k8s_node  = "/var/lib/libvirt/images/cr-base-k8s-node.qcow2"
+vm_image_ipa       = "/var/lib/libvirt/images/cr-base-ipa.qcow2"
 
 domain = "range.lab"
 

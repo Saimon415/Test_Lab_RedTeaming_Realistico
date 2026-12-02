@@ -1,42 +1,54 @@
 #!/usr/bin/env bash
 # build.sh -- costruisce le immagini VM PRE-BAKED del range con virt-customize.
 #
-# Le due VM libvirt (ci-runner, k8s-node) girano su reti INTERNE senza egress:
-# non possono scaricare pacchetti al boot. Qui prepariamo immagini qcow2 con il
-# software gia' dentro; cloud-init al boot configura solo rete/hostname/SSH.
+# Le VM libvirt del range girano su reti INTERNE senza egress: non possono
+# scaricare pacchetti al boot. Qui prepariamo immagini qcow2 con il software
+# gia' dentro; cloud-init al boot configura solo rete/hostname/SSH.
 #
 # Uso:
 #   sudo ./build.sh ci-runner
 #   sudo ./build.sh k8s-node
+#   sudo ./build.sh ipa
 #   sudo ./build.sh all
 #
 # Prerequisiti host di BUILD (non del range): servono rete e questi tool:
 #   sudo apt-get install -y libguestfs-tools qemu-utils curl
 # virt-customize abilita la rete nell'appliance di default (--network), quindi
-# i 'curl'/'apt' interni funzionano: serve connettivita' sull'host di build.
+# i 'curl'/'apt'/'dnf' interni funzionano: serve connettivita' sull'host di build.
+#
+# Basi per ruolo (ogni ruolo ha SO diverso):
+#   - ci-runner, k8s-node : Debian 12 genericcloud
+#   - ipa                 : Rocky 9 GenericCloud (freeipa-server affidabile solo
+#                           su famiglia RHEL; dnf, non apt)
 #
 # Output (combacia con i default Terraform, variabili vm_image_*):
 #   /var/lib/libvirt/images/cr-base-ci-runner.qcow2
 #   /var/lib/libvirt/images/cr-base-k8s-node.qcow2
+#   /var/lib/libvirt/images/cr-base-ipa.qcow2
 #
 # NOTA ONESTA: questo script NON e' stato eseguito nell'ambiente di sviluppo del
 # repo (niente libguestfs/KVM li'). E' la "ricetta" verificata a lettura: la
-# build di k8s-node (k3s air-gap + Falco modern-eBPF + wazuh-agent) e' la piu'
-# delicata e puo' richiedere un paio di iterazioni sul kernel reale dell'host.
+# build di k8s-node (k3s air-gap + Falco modern-eBPF + wazuh-agent) e la build
+# ipa (freeipa-server) sono le piu' delicate e possono richiedere un paio di
+# iterazioni sul kernel reale dell'host.
 set -euo pipefail
 
 ROLE="${1:-}"
 case "$ROLE" in
-  ci-runner|k8s-node) ROLES=("$ROLE") ;;
-  all)                ROLES=(ci-runner k8s-node) ;;
-  *) echo "uso: $0 <ci-runner|k8s-node|all>" >&2; exit 2 ;;
+  ci-runner|k8s-node|ipa) ROLES=("$ROLE") ;;
+  all)                    ROLES=(ci-runner k8s-node ipa) ;;
+  *) echo "uso: $0 <ci-runner|k8s-node|ipa|all>" >&2; exit 2 ;;
 esac
 
 OUT_DIR="${OUT_DIR:-/var/lib/libvirt/images}"
 CACHE_DIR="${CACHE_DIR:-$OUT_DIR}"
-BASE_URL="${BASE_URL:-https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-genericcloud-amd64.qcow2}"
-BASE_IMG="$CACHE_DIR/debian-12-genericcloud-amd64.qcow2"
 DISK_SIZE="${DISK_SIZE:-20G}"
+
+# Basi per distro (override via env).
+DEBIAN_URL="${BASE_URL:-https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-genericcloud-amd64.qcow2}"
+DEBIAN_IMG="$CACHE_DIR/debian-12-genericcloud-amd64.qcow2"
+ROCKY_URL="${ROCKY_URL:-https://dl.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base.latest.x86_64.qcow2}"
+ROCKY_IMG="$CACHE_DIR/Rocky-9-GenericCloud-Base.latest.x86_64.qcow2"
 
 # Versioni pinnate (override via env). k3s deve essere coerente col ruolo prod_k3s.
 K3S_VERSION="${K3S_VERSION:-v1.30.6+k3s1}"
@@ -48,19 +60,41 @@ command -v curl           >/dev/null || { echo "FAIL: manca curl" >&2; exit 1; }
 export LIBGUESTFS_BACKEND="${LIBGUESTFS_BACKEND:-direct}"
 mkdir -p "$OUT_DIR"
 
-# ---- base condivisa ----
-if [ ! -f "$BASE_IMG" ]; then
-  echo "[*] scarico la base Debian 12 genericcloud"
-  curl -fL "$BASE_URL" -o "$BASE_IMG.part"
-  mv "$BASE_IMG.part" "$BASE_IMG"
-else
-  echo "[*] base gia' presente: $BASE_IMG"
-fi
+distro_of_role() { # $1 = ruolo -> stampa 'debian' | 'rocky'
+  case "$1" in
+    ipa) echo rocky ;;
+    *)   echo debian ;;
+  esac
+}
 
-customize_common() { # $1 = immagine
+ensure_base() { # $1 = distro -> scarica la base se assente, stampa il path
+  local distro="$1" url img
+  case "$distro" in
+    rocky)  url="$ROCKY_URL";  img="$ROCKY_IMG" ;;
+    *)      url="$DEBIAN_URL"; img="$DEBIAN_IMG" ;;
+  esac
+  if [ ! -f "$img" ]; then
+    echo "[*] scarico la base $distro" >&2
+    curl -fL "$url" -o "$img.part"
+    mv "$img.part" "$img"
+  else
+    echo "[*] base $distro gia' presente: $img" >&2
+  fi
+  echo "$img"
+}
+
+# ---- common per distro (qemu-guest-agent + python3 + console seriale) ----
+customize_common_debian() { # $1 = immagine
   virt-customize -a "$1" \
     --update \
     --install qemu-guest-agent,python3,sudo,ca-certificates,curl,gnupg,apt-transport-https \
+    --run-command 'systemctl enable qemu-guest-agent' \
+    --run-command 'systemctl enable serial-getty@ttyS0.service || true'
+}
+
+customize_common_rocky() { # $1 = immagine
+  virt-customize -a "$1" \
+    --install qemu-guest-agent,python3,sudo,ca-certificates,curl \
     --run-command 'systemctl enable qemu-guest-agent' \
     --run-command 'systemctl enable serial-getty@ttyS0.service || true'
 }
@@ -98,26 +132,51 @@ customize_k8s_node() { # $1 = immagine
   # presente nei kernel Debian 12. Il ruolo Ansible sec_falco CONFIGURA il driver.
 }
 
-finalize() { # $1 = immagine
+customize_ipa() { # $1 = immagine
+  # FreeIPA server + DNS integrato + tool client (ipa/kinit). L'install vero e
+  # proprio (ipa-server-install) lo lancia il ruolo Ansible identity_freeipa al
+  # primo 'range up', OFFLINE: qui mettiamo solo i pacchetti. freeipa-server-dns
+  # abilita il --setup-dns (bind-dyndb-ldap). SELinux resta ENFORCING: FreeIPA
+  # porta la propria policy e in VM (systemd nativo) funziona senza attriti.
   virt-customize -a "$1" \
-    --run-command 'apt-get clean' \
+    --install freeipa-server,freeipa-server-dns,ipa-client,python3-libselinux \
+    --run-command 'systemctl disable firewalld 2>/dev/null || true'
+  # firewalld disabilitato: la segmentazione L3 e' imposta dal ruolo fw_router
+  # sull'host (nftables), non dal firewall del guest. Il ruolo identity_freeipa
+  # lo ri-assicura comunque spento prima dell'install (idempotenza).
+}
+
+finalize() { # $1 = immagine, $2 = distro
+  local clean
+  case "$2" in
+    rocky) clean='dnf clean all' ;;
+    *)     clean='apt-get clean' ;;
+  esac
+  virt-customize -a "$1" \
+    --run-command "$clean" \
     --run-command 'cloud-init clean --logs 2>/dev/null || true' \
     --truncate /etc/machine-id
 }
 
 for r in "${ROLES[@]}"; do
+  distro="$(distro_of_role "$r")"
+  base="$(ensure_base "$distro")"
   out="$OUT_DIR/cr-base-$r.qcow2"
   echo "=============================================================="
-  echo "[*] costruisco immagine ruolo '$r' -> $out"
+  echo "[*] costruisco immagine ruolo '$r' (base $distro) -> $out"
   echo "=============================================================="
-  cp --reflink=auto "$BASE_IMG" "$out"
+  cp --reflink=auto "$base" "$out"
   qemu-img resize "$out" "$DISK_SIZE"
-  customize_common "$out"
+  case "$distro" in
+    rocky) customize_common_rocky  "$out" ;;
+    *)     customize_common_debian "$out" ;;
+  esac
   case "$r" in
     ci-runner) customize_ci_runner "$out" ;;
     k8s-node)  customize_k8s_node  "$out" ;;
+    ipa)       customize_ipa       "$out" ;;
   esac
-  finalize "$out"
+  finalize "$out" "$distro"
   echo "[ok] creata $out"
 done
 

@@ -1,7 +1,11 @@
 #cloud-config
 hostname: ${hostname}
 fqdn: ${fqdn}
-manage_etc_hosts: true
+# ipa: manage_etc_hosts=false. cloud-init metterebbe il FQDN sulla riga 127.0.0.1
+# (template redhat) e ipa-server-install abortirebbe (hostname canonico su
+# loopback). Per il server IPA l'/etc/hosts lo possiede il ruolo identity_freeipa
+# (FQDN sull'IP reale) e deve sopravvivere ai reboot.
+manage_etc_hosts: ${manage_hosts}
 
 users:
   - name: ansible

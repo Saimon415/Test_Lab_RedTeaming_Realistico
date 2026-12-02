@@ -1,88 +1,86 @@
 ---
 # FreeIPA: Kerberos (RANGE.LAB) + LDAP + DNS integrato + CA del dominio.
-# L'immagine ufficiale è restart-safe: al primo avvio installa in /data,
-# ai riavvii successivi rileva l'installazione e riparte (idempotente).
+# Eseguito SULLA VM libvirt `ipa` (Rocky 9, systemd nativo). I pacchetti
+# freeipa-server sono pre-baked nell'immagine (rete identity senza egress):
+# qui si lancia l'install OFFLINE e si popola il dominio via API.
+#
+# Perche' VM e non container: sotto systemd-in-Docker, dirsrv/gssproxy avevano
+# attriti insormontabili — mount-namespacing bloccato (status 226/NAMESPACE) e,
+# risolto quello, gssproxy mai realmente servente (socket-activation) che faceva
+# fallire il self-enroll finale (`SPNEGO cannot find mechanisms`). In VM systemd
+# gira nativo e questi passaggi funzionano senza forzature.
 
-- name: Volume dati persistente di FreeIPA
-  community.docker.docker_volume:
-    name: "{{ ipa_data_volume }}"
+- name: /etc/hosts deterministico (FQDN canonico sull'IP reale, non loopback)
+  # cloud-init NON gestisce /etc/hosts per questa VM (manage_etc_hosts=false): se
+  # lo facesse, metterebbe il FQDN su 127.0.0.1 e ipa-server-install abortirebbe
+  # ("hostname canonico su loopback"). Lo possiede qui il ruolo e persiste ai boot.
+  ansible.builtin.copy:
+    dest: /etc/hosts
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      127.0.0.1   localhost localhost.localdomain localhost4 localhost4.localdomain4
+      ::1         localhost localhost.localdomain localhost6 localhost6.localdomain6
+      {{ ipa_ip }} {{ ipa_hostname }} {{ ipa_hostname.split('.')[0] }}
 
-- name: Container FreeIPA
-  community.docker.docker_container:
-    name: "{{ ipa_container }}"
-    image: "{{ ipa_image }}"
-    state: started
-    # restart_policy "no": durante la PRIMA installazione un fallimento fa USCIRE
-    # il container. Con "unless-stopped" Docker lo riavviava in loop e ogni retry
-    # rilanciava ipa-server-install collidendo con l'istanza 389-ds gia' creata dal
-    # tentativo precedente -> "Another instance named 'RANGE-LAB' may already exist",
-    # che mascherava l'errore reale del primo tentativo. A install COMPLETATO il
-    # container resta su da solo (systemd, PID 1); per sopravvivere a un reboot
-    # dell'host ri-esegui "range up" (idempotente, rileva l'install e riavvia).
-    restart_policy: "no"
-    hostname: "{{ ipa_hostname }}"
-    # NB: nessun etc_hosts ne' dns_servers custom (provati e RIMOSSI).
-    # L'/etc/hosts auto di Docker mappa gia' "10.10.40.10 ipa.range.lab ipa" con
-    # il FQDN come nome CANONICO: e' cio' che FreeIPA vuole (copre forward+reverse
-    # per Kerberos). Un etc_hosts custom aggiungeva una riga separata
-    # "10.10.40.10 ipa" (short name) -> get_server_ip_address (record_in_hosts)
-    # vedeva "ipa" come canonico di quell'IP, diverso dall'hostname ipa.range.lab,
-    # e abortiva in install_check (ScriptError a installutils.py:578, messaggio
-    # "Chosen hostname does not match configured canonical hostname"). dns_servers
-    # 127.0.0.1 inoltre inoltrava al bind ANCORA SPENTO (SERVFAIL).
-    # Requisiti dell'immagine ufficiale (systemd dentro container).
-    cgroupns_mode: host
-    # security_opts: i profili seccomp/AppArmor di default di Docker bloccano
-    # unshare/mount -> i servizi systemd con sandboxing (dirsrv@, dbus-broker)
-    # falliscono con "Failed to set up mount namespacing: Permission denied"
-    # (status 226/NAMESPACE). seccomp=unconfined sblocca i syscall (inclusa la
-    # nuova mount API: risolve anche "CREDENTIALS: Protocol error" di
-    # systemd-tmpfiles); apparmor=unconfined sblocca mount(). Con CAP_SYS_ADMIN
-    # (sotto) basta a far partire 389-ds. Alternativa piu' invasiva: privileged.
-    security_opts: ["seccomp=unconfined", "apparmor=unconfined"]
-    sysctls:
-      net.ipv6.conf.all.disable_ipv6: "0"
-    capabilities: ["SYS_ADMIN", "SYS_TIME", "NET_ADMIN"]
-    volumes:
-      - "{{ ipa_data_volume }}:/data:Z"
-      - "/sys/fs/cgroup:/sys/fs/cgroup:rw"
-    tmpfs: ["/run", "/tmp"]
-    # /dev/shm: il default Docker (64 MB) e' troppo piccolo per 389-ds (dirsrv),
-    # che puo' CRASHARE al caricamento dei plugin durante ipa-server-install.
-    # 512 MB e' il valore sicuro raccomandato per FreeIPA in container
-    # (tmpfs: e' un massimo, non riserva RAM).
-    shm_size: "512m"
-    env:
-      IPA_SERVER_HOSTNAME: "{{ ipa_hostname }}"
-      # --skip-mem-check: su host con cgroup v2 (Debian 13/Parrot) ipa-server-install
-      # non riesce a leggere la RAM disponibile e aborta subito con
-      # "Unable to determine the amount of available RAM". L'host ne ha a sufficienza
-      # (~2 GB bastano, qui 30 GB): e' un bug di RILEVAZIONE, non una carenza.
-      # --ip-address: fissa esplicitamente l'IP del server. Il check DNS di
-      # range.lab va in SERVFAIL dall'upstream finche' il bind non e' su; con l'IP
-      # esplicito l'install non dipende da quella risoluzione. E' l'IP interno
-      # reale del container (coerente con la rete), non il caso --ip-address con IP
-      # esterno dell'issue #274.
-      IPA_SERVER_INSTALL_OPTS: >-
-        --unattended --realm={{ ipa_realm }} --domain={{ ipa_domain }}
-        --ds-password={{ ipa_dm_password }} --admin-password={{ ipa_admin_password }}
-        --setup-dns --no-forwarders --no-ntp --no-host-dns --skip-mem-check
-        --ip-address={{ ipa_ip }}
-    networks:
-      - name: "{{ ipa_network }}"
-        ipv4_address: "{{ ipa_ip }}"
-    comparisons:
-      networks: strict
+- name: Hostname di sistema = FQDN (richiesto da FreeIPA)
+  ansible.builtin.hostname:
+    name: "{{ ipa_hostname }}"
+
+- name: firewalld spento (segmentazione L3 gestita da fw_router sull'host)
+  ansible.builtin.systemd:
+    name: firewalld
+    state: stopped
+    enabled: false
+  failed_when: false
+
+- name: Rileva se FreeIPA è già installato (idempotenza / restart-safe)
+  ansible.builtin.stat:
+    path: /etc/ipa/default.conf
+  register: _ipa_installed
+
+- name: ipa-server-install (primo bootstrap del dominio)
+  # Install NATIVA e OFFLINE. --ip-address fissa l'IP (niente dipendenza dalla
+  # risoluzione esterna, che sulla rete identity interna non esiste); --no-host-dns
+  # salta i check DNS del nome; --setup-dns/--no-forwarders accendono il bind
+  # interno; --no-ntp perché il tempo è dell'host. Nessun --skip-mem-check: in VM
+  # (4 GiB) la rilevazione RAM funziona (il flag serviva solo al bug cgroup-v2
+  # dentro container). I log completi restano in /var/log/ipaserver-install.log.
+  ansible.builtin.command:
+    cmd: >-
+      ipa-server-install --unattended
+      --realm={{ ipa_realm }} --domain={{ ipa_domain }}
+      --ds-password={{ ipa_dm_password }} --admin-password={{ ipa_admin_password }}
+      --hostname={{ ipa_hostname }} --ip-address={{ ipa_ip }}
+      --setup-dns --no-forwarders --no-ntp --no-host-dns
+    creates: /etc/ipa/default.conf
+  when: not _ipa_installed.stat.exists
+  # Bootstrap completo (dirsrv + CA dogtag + DNS + self-enroll) lungo: async per
+  # non incorrere nel timeout SSH. poll alto per non martellare il canale.
+  async: 2400
+  poll: 20
+  register: _ipa_install
+
+- name: Stato dei servizi IPA (dopo reboot / re-run)
+  ansible.builtin.command: ipactl status
+  register: _ipactl
+  changed_when: false
+  failed_when: false
+
+- name: Avvia i servizi IPA se non attivi
+  ansible.builtin.command: ipactl start
+  register: _ipactl_start
+  when: _ipactl.rc != 0
+  changed_when: _ipactl_start.rc == 0
 
 - name: Attendi che l'API IPA sia pronta (readiness, non sleep)
   ansible.builtin.uri:
-    url: "https://{{ ipa_ip }}/ipa/config/ca.crt"
+    url: "https://{{ ipa_hostname }}/ipa/config/ca.crt"
     validate_certs: false
     status_code: [200]
   register: _ipa_ready
-  # budget 90 x 10s = 15 min: il primo bootstrap completo di FreeIPA
-  # (dirsrv + CA + DNS + client) e' lento sull'host di lab.
-  retries: 90
+  retries: 60
   delay: 10
   until: _ipa_ready.status == 200
 

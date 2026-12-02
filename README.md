@@ -51,8 +51,9 @@ riconverge senza rompere nulla.
 - Virtualizzazione annidata abilitata (le VM `ci-runner`/`k8s-node` eseguono
   container/k3s al loro interno).
 
-Solo `ci-runner` e `k8s-node` sono VM libvirt (kernel reale per escape/eBPF); il
-resto gira in container Docker.
+Sono VM libvirt `ci-runner` e `k8s-node` (kernel reale per escape/eBPF) e `ipa`
+(FreeIPA con systemd nativo: in container dirsrv/gssproxy avevano attriti che
+bloccavano il self-enroll); il resto gira in container Docker.
 
 ### Motore container (Docker vs Podman)
 

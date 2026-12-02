@@ -1,11 +1,27 @@
 ---
-# Fase B — Identity. Eseguito su range_host (crea i container e li configura
-# via API dall'host). Ordine: FreeIPA (DNS/Kerberos/CA) -> Keycloak (OIDC) ->
-# Vault (PKI/auth OIDC, che dipende dal discovery di Keycloak).
-- name: Identity — FreeIPA, Keycloak, Vault
+# Fase B — Identity. FreeIPA gira su una VM libvirt (systemd nativo): l'install
+# e la configurazione avvengono SULLA VM via SSH. Keycloak e Vault restano
+# container creati/configurati dall'host (range_host).
+# Ordine: FreeIPA (DNS/Kerberos/CA) -> Keycloak (OIDC) -> Vault (PKI/auth OIDC).
+
+- name: Identity — FreeIPA (VM libvirt, install nativa)
+  hosts: ipa
+  become: true
+  gather_facts: false
+  pre_tasks:
+    # La VM è appena creata da Terraform: aspetta che SSH risponda prima di
+    # toccarla (la fase B è il primo contatto con una VM). Poi raccogli i fact.
+    - name: Attendi che la VM ipa sia raggiungibile via SSH
+      ansible.builtin.wait_for_connection:
+        timeout: 300
+    - name: Raccogli i fact della VM ipa
+      ansible.builtin.setup:
+  roles:
+    - identity_freeipa
+
+- name: Identity — Keycloak, Vault (container su range_host)
   hosts: range_host
   gather_facts: false
   roles:
-    - identity_freeipa
     - identity_keycloak
     - identity_vault

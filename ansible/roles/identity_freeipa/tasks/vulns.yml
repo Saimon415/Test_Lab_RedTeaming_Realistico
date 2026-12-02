@@ -26,11 +26,12 @@
     # T1550.003 — delega vincolata (S4U2proxy): un servizio può impersonare
     # utenti verso un altro servizio. Detection: Suricata/Wazuh su ticket S4U
     # anomali e modifiche a servicedelegationrule nei log IPA.
+    # Eseguito nativamente sulla VM ipa (kinit admin + CLI `ipa`): niente più
+    # docker exec, i tool client sono nell'immagine pre-baked.
     - name: "[vuln] delega vincolata S4U2proxy HTTP/webapp (T1550.003)"
-      community.docker.docker_container_exec:
-        container: "{{ ipa_container }}"
-        command: >-
-          bash -lc "echo '{{ ipa_admin_password }}' | kinit admin &&
+      ansible.builtin.shell:
+        cmd: >-
+          echo '{{ ipa_admin_password }}' | kinit admin &&
           ipa service-add HTTP/webapp.range.lab --force 2>/dev/null;
           ipa service-add postgres/pg-prod.range.lab --force 2>/dev/null;
           ipa servicedelegationtarget-add webapp-deleg-target 2>/dev/null;
@@ -38,7 +39,8 @@
           ipa servicedelegationrule-add webapp-deleg-rule 2>/dev/null;
           ipa servicedelegationrule-add-member --principals=HTTP/webapp.range.lab webapp-deleg-rule 2>/dev/null;
           ipa servicedelegationrule-add-target --servicedelegationtargets=webapp-deleg-target webapp-deleg-rule 2>/dev/null;
-          echo DONE"
+          echo DONE
+        executable: /bin/bash
       register: _deleg
       changed_when: "'DONE' in _deleg.stdout"
       failed_when: "'DONE' not in _deleg.stdout"

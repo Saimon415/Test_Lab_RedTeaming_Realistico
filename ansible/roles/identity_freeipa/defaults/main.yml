@@ -1,12 +1,10 @@
 ---
-ipa_image: "freeipa/freeipa-server:rocky-9"
-ipa_container: cr-ipa
+# FreeIPA gira su una VM libvirt (ruolo eseguito SULLA VM via SSH). I pacchetti
+# freeipa-server sono pre-baked nell'immagine Rocky 9 (vedi services/images).
 ipa_ip: "10.10.40.10"
-ipa_network: cr-identity
 ipa_hostname: "ipa.range.lab"
 ipa_domain: "range.lab"
 ipa_realm: "RANGE.LAB"
-ipa_data_volume: ipa-data
 
 # ATTENZIONE: credenziali di LABORATORIO (placeholder, non segreti reali).
 # Sovrascrivibili via Ansible Vault (vault_ipa_*). Mai usare in produzione.

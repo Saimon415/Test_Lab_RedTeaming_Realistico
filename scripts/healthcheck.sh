@@ -32,8 +32,9 @@ tcp() { timeout "${3:-3}" bash -c ">/dev/tcp/$1/$2" 2>/dev/null; }
 require docker
 
 # Container di servizio attesi: nome -> porta applicativa (0 = solo stato).
+# NB FreeIPA NON è qui: gira in VM libvirt (vedi sezione dedicata sotto).
 SERVICES="cr-edge-proxy:443 cr-webapp:8000 cr-gitlab:80 cr-registry:5000 \
-cr-ipa:389 cr-keycloak:8080 cr-vault:8200 cr-pg-prod:5432 cr-redis-prod:6379 \
+cr-keycloak:8080 cr-vault:8200 cr-pg-prod:5432 cr-redis-prod:6379 \
 cr-wazuh:1514"
 
 section "Container di servizio e porte"
@@ -50,6 +51,11 @@ if drunning cr-suricata; then
   if docker exec cr-suricata pgrep -x suricata >/dev/null 2>&1; then ok "cr-suricata (processo attivo)"
   else bad "cr-suricata attivo ma nessun processo suricata"; fi
 else bad "cr-suricata non attivo"; fi
+
+# FreeIPA gira in VM libvirt (non container): check TCP sull'IP dell'identity.
+IPA_IP="${IPA_IP:-10.10.40.10}"
+if tcp "$IPA_IP" 389; then ok "ipa VM LDAP ($IPA_IP:389)"; else bad "ipa VM $IPA_IP:389 (LDAP) non risponde"; fi
+if tcp "$IPA_IP" 443; then ok "ipa VM API ($IPA_IP:443)"; else bad "ipa VM $IPA_IP:443 (API) non risponde"; fi
 
 section "Segmentazione firewall (nftables)"
 NFT_OUT=""

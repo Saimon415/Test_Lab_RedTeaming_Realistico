@@ -22,13 +22,14 @@ ROOT="$(cd "$HERE/.." && pwd)"
 require docker virsh
 LIBVIRT_URI="${LIBVIRT_URI:-qemu:///system}"
 POOL="${LIBVIRT_POOL:-default}"
-VMS="${RESET_VMS:-cr-ci-runner cr-k8s-node}"
+VMS="${RESET_VMS:-cr-ci-runner cr-k8s-node cr-ipa}"
 NETS="${RANGE_NETS:-cr-dmz cr-corp cr-prod cr-identity cr-security}"
-VOLS="${RANGE_VOLS:-cr-ci-runner-cloudinit.iso cr-k8s-node-cloudinit.iso cr-ci-runner.qcow2 cr-k8s-node.qcow2}"
+VOLS="${RANGE_VOLS:-cr-ci-runner-cloudinit.iso cr-k8s-node-cloudinit.iso cr-ipa-cloudinit.iso cr-ci-runner.qcow2 cr-k8s-node.qcow2 cr-ipa.qcow2}"
 # Volumi dati Docker dei servizi. ATTENZIONE: i nomi NON sono prefissati 'cr-',
 # quindi il filtro "name=cr-" sotto NON li prende: vanno rimossi per nome. Se
-# restano, un servizio fallito (es. FreeIPA) riusa lo stato sporco al re-apply
-# e l'install non riparte mai pulita.
+# restano, un servizio fallito riusa lo stato sporco al re-apply e l'install non
+# riparte mai pulita. NB 'ipa-data' è il volume della VECCHIA variante FreeIPA in
+# container: resta in lista per ripulire chi migra dal container alla VM.
 DVOLS="${RANGE_DVOLS:-ipa-data gitlab-data gitlab-config gitlab-logs registry-data keycloak-data pg-prod-data vault-data webapp-data cr-wazuh-data}"
 
 # --- 1) terraform destroy best-effort (rimuove cio' che e' nello stato) -------
