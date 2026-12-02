@@ -21,22 +21,15 @@
     # dell'host ri-esegui "range up" (idempotente, rileva l'install e riavvia).
     restart_policy: "no"
     hostname: "{{ ipa_hostname }}"
-    # etc_hosts: ipa-client-install --on-master DEVE risolvere il proprio FQDN.
-    # Dopo --setup-dns il resolver del container viene riscritto e l'auto-/etc/hosts
-    # di Docker non e' garantito -> getaddrinfo di ipa.range.lab fallisce
-    # ("Name or service not known", Errno -2) e il client-install muore in 1 s.
-    # Mappiamo esplicitamente FQDN + short -> IP statico (FreeIPA lo richiede
-    # comunque: il FQDN deve risolvere a un IP non di loopback).
-    etc_hosts:
-      "{{ ipa_hostname }}": "{{ ipa_ip }}"
-      ipa: "{{ ipa_ip }}"
-    # NB: NIENTE dns_servers forzati. Su rete Docker interna il resolver del
-    # container resta comunque l'embedded 127.0.0.11; puntarlo al bind locale
-    # (127.0.0.1) lo trasforma in forwarder verso un bind ANCORA SPENTO durante
-    # install_check -> la query range.lab torna SERVFAIL (non NXDOMAIN) e
-    # get_server_ip_address marca l'IP "Unsafe" e aborta. Col default range.lab
-    # da' NXDOMAIN (tollerato: FreeIPA crea la zona) e install_check passa. La
-    # risoluzione forward+reverse del FQDN per Kerberos passa da etc_hosts (sopra).
+    # NB: nessun etc_hosts ne' dns_servers custom (provati e RIMOSSI).
+    # L'/etc/hosts auto di Docker mappa gia' "10.10.40.10 ipa.range.lab ipa" con
+    # il FQDN come nome CANONICO: e' cio' che FreeIPA vuole (copre forward+reverse
+    # per Kerberos). Un etc_hosts custom aggiungeva una riga separata
+    # "10.10.40.10 ipa" (short name) -> get_server_ip_address (record_in_hosts)
+    # vedeva "ipa" come canonico di quell'IP, diverso dall'hostname ipa.range.lab,
+    # e abortiva in install_check (ScriptError a installutils.py:578, messaggio
+    # "Chosen hostname does not match configured canonical hostname"). dns_servers
+    # 127.0.0.1 inoltre inoltrava al bind ANCORA SPENTO (SERVFAIL).
     # Requisiti dell'immagine ufficiale (systemd dentro container).
     cgroupns_mode: host
     # security_opts: i profili seccomp/AppArmor di default di Docker bloccano
@@ -65,13 +58,11 @@
       # non riesce a leggere la RAM disponibile e aborta subito con
       # "Unable to determine the amount of available RAM". L'host ne ha a sufficienza
       # (~2 GB bastano, qui 30 GB): e' un bug di RILEVAZIONE, non una carenza.
-      # --ip-address: su rete Docker interna il resolver resta quello embedded
-      # (127.0.0.11) e il check DNS di range.lab va in SERVFAIL (il bind di FreeIPA
-      # non e' ancora su). Il nome risolve a 10.10.40.10 via /etc/hosts ma FreeIPA
-      # lo marca "UnsafeIPAddress" e, senza IP esplicito, install_check aborta
-      # (get_server_ip_address -> ScriptError). Passiamo l'IP statico reale del
-      # container: bypassa il check di risoluzione. E' l'IP interno corretto, non
-      # ricade nel caso GSSAPI di --ip-address con IP esterno (container issue #274).
+      # --ip-address: fissa esplicitamente l'IP del server. Il check DNS di
+      # range.lab va in SERVFAIL dall'upstream finche' il bind non e' su; con l'IP
+      # esplicito l'install non dipende da quella risoluzione. E' l'IP interno
+      # reale del container (coerente con la rete), non il caso --ip-address con IP
+      # esterno dell'issue #274.
       IPA_SERVER_INSTALL_OPTS: >-
         --unattended --realm={{ ipa_realm }} --domain={{ ipa_domain }}
         --ds-password={{ ipa_dm_password }} --admin-password={{ ipa_admin_password }}
