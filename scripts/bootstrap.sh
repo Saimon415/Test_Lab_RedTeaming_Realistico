@@ -116,6 +116,40 @@ else
   log "terraform.tfvars già presente: lo lascio invariato"
 fi
 
+# ---- prerequisiti VM libvirt (fail-fast: niente errori a meta' 'terraform apply') ----
+# Mancavano al preflight e rompevano l'apply su host "puliti":
+#   1) mkisofs  : il provider dmacvicar/libvirt 0.8.x lo invoca per NOME (nessun fallback)
+#   2) pool     : lo storage pool dei volumi deve esistere ed essere attivo
+#   3) immagine : la qcow2 base PRE-BAKED deve esistere (reti interne senza egress)
+# I valori reali vengono letti da terraform.tfvars (con fallback ai default).
+log "Controllo prerequisiti VM libvirt"
+_uri="$(sed -n 's/^[[:space:]]*libvirt_uri[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$tfvars")";  _uri="${_uri:-qemu:///system}"
+_pool="$(sed -n 's/^[[:space:]]*libvirt_pool[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$tfvars")"; _pool="${_pool:-default}"
+_img="$(sed -n 's/^[[:space:]]*vm_base_image[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$tfvars")"; _img="${_img:-/var/lib/libvirt/images/debian-12-genericcloud-amd64.qcow2}"
+
+command -v mkisofs >/dev/null 2>&1 || die "$(printf '%s\n' \
+  "'mkisofs' assente: il provider libvirt lo invoca per creare l'ISO cloud-init." \
+  'Fix (Debian/Parrot):' \
+  '  sudo apt-get update && sudo apt-get install -y genisoimage' \
+  '  command -v mkisofs >/dev/null || sudo ln -sf "$(command -v genisoimage)" /usr/local/bin/mkisofs')"
+
+if ! virsh -c "$_uri" pool-info "$_pool" >/dev/null 2>&1; then
+  die "$(printf '%s\n' \
+    "Storage pool libvirt '$_pool' assente su $_uri. Crealo (come root):" \
+    "  sudo virsh pool-define-as $_pool dir --target /var/lib/libvirt/images" \
+    "  sudo virsh pool-build $_pool && sudo virsh pool-start $_pool && sudo virsh pool-autostart $_pool")"
+fi
+_pstate="$(virsh -c "$_uri" pool-info "$_pool" 2>/dev/null | awk -F': *' '/^State/{print tolower($2)}')"
+[ "$_pstate" = "running" ] || die "$(printf '%s\n' \
+  "Storage pool libvirt '$_pool' presente ma non attivo (stato: ${_pstate:-ignoto}). Avvialo:" \
+  "  sudo virsh pool-start $_pool && sudo virsh pool-autostart $_pool")"
+
+[ -f "$_img" ] || die "$(printf '%s\n' \
+  "Immagine base VM assente: $_img" \
+  "Dev'essere una qcow2 PRE-BAKED (qemu-guest-agent + python3 + software per ruolo):" \
+  "le reti interne non hanno egress. Istruzioni: docs/IMAGES.md.")"
+log "OK   - prerequisiti VM libvirt (mkisofs, pool '$_pool', immagine base)"
+
 # ---- provisioning + verify ----
 log "Provisioning del range (terraform + ansible + verify)"
 "$ROOT/scripts/range" up
