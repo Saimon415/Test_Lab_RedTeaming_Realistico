@@ -30,6 +30,13 @@
     etc_hosts:
       "{{ ipa_hostname }}": "{{ ipa_ip }}"
       ipa: "{{ ipa_ip }}"
+    # dns_servers 127.0.0.1: con --setup-dns l'immagine freeipa-container RICHIEDE
+    # (da README ufficiale) che il resolver del container punti al bind locale di
+    # FreeIPA, non al DNS embedded di Docker (127.0.0.11) che non conosce range.lab
+    # ne' i record PTR. Senza, la canonicalizzazione GSSAPI/Kerberos lato server
+    # fallisce e ipa-client-install --on-master muore con "No valid Negotiate
+    # header" / gss_acquire_cred "SPNEGO cannot find mechanisms to negotiate".
+    dns_servers: ["127.0.0.1"]
     # Requisiti dell'immagine ufficiale (systemd dentro container).
     cgroupns_mode: host
     # security_opts: i profili seccomp/AppArmor di default di Docker bloccano
