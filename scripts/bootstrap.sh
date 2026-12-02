@@ -140,10 +140,14 @@ if ! virsh -c "$_uri" pool-info "$_pool" >/dev/null 2>&1; then
     "  sudo virsh pool-define-as $_pool dir --target /var/lib/libvirt/images" \
     "  sudo virsh pool-build $_pool && sudo virsh pool-start $_pool && sudo virsh pool-autostart $_pool")"
 fi
-_pstate="$(virsh -c "$_uri" pool-info "$_pool" 2>/dev/null | awk -F': *' '/^State/{print tolower($2)}')"
-[ "$_pstate" = "running" ] || die "$(printf '%s\n' \
-  "Storage pool libvirt '$_pool' presente ma non attivo (stato: ${_pstate:-ignoto}). Avvialo:" \
-  "  sudo virsh pool-start $_pool && sudo virsh pool-autostart $_pool")"
+# Attivo? 'pool-list --name' elenca SOLO i pool attivi, per NOME: output non
+# localizzato. Evitiamo il parsing dello stato testuale di pool-info, che e'
+# tradotto per locale (su host in italiano stampa "attivo", non "running").
+if ! virsh -c "$_uri" pool-list --name 2>/dev/null | grep -qx "$_pool"; then
+  die "$(printf '%s\n' \
+    "Storage pool libvirt '$_pool' presente ma non attivo. Avvialo:" \
+    "  sudo virsh pool-start $_pool && sudo virsh pool-autostart $_pool")"
+fi
 
 for _pair in "ci-runner:$_img_ci" "k8s-node:$_img_k8s"; do
   _r="${_pair%%:*}"; _f="${_pair#*:}"
