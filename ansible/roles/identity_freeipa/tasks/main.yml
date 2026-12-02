@@ -12,7 +12,14 @@
     name: "{{ ipa_container }}"
     image: "{{ ipa_image }}"
     state: started
-    restart_policy: unless-stopped
+    # restart_policy "no": durante la PRIMA installazione un fallimento fa USCIRE
+    # il container. Con "unless-stopped" Docker lo riavviava in loop e ogni retry
+    # rilanciava ipa-server-install collidendo con l'istanza 389-ds gia' creata dal
+    # tentativo precedente -> "Another instance named 'RANGE-LAB' may already exist",
+    # che mascherava l'errore reale del primo tentativo. A install COMPLETATO il
+    # container resta su da solo (systemd, PID 1); per sopravvivere a un reboot
+    # dell'host ri-esegui "range up" (idempotente, rileva l'install e riavvia).
+    restart_policy: "no"
     hostname: "{{ ipa_hostname }}"
     # Requisiti dell'immagine ufficiale (systemd dentro container).
     cgroupns_mode: host
