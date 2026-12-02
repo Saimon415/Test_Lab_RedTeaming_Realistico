@@ -6,6 +6,15 @@
 # Uso:  . "$(dirname "$0")/lib.sh"
 set -euo pipefail
 
+# ---- ambiente Ansible (robusto rispetto alla cwd) ------------------------
+# setup.sh/range lanciano ansible-playbook dalla ROOT del repo: senza questo
+# ansible non caricherebbe ansible/ansible.cfg (cercato come ./ansible.cfg) ne'
+# troverebbe i ruoli (cercherebbe in <playbook_dir>/roles, cioe' playbooks/roles,
+# non in ansible/roles). Usiamo path ASSOLUTI calcolati da qui, override-abili.
+_cr_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export ANSIBLE_CONFIG="${ANSIBLE_CONFIG:-$_cr_root/ansible/ansible.cfg}"
+export ANSIBLE_ROLES_PATH="${ANSIBLE_ROLES_PATH:-$_cr_root/ansible/roles}"
+
 # ---- logging -------------------------------------------------------------
 _cr_ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 log()  { printf '%s [INFO ] %s\n' "$(_cr_ts)" "$*" >&2; }
