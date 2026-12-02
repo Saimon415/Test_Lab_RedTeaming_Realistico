@@ -23,7 +23,14 @@
     hostname: "{{ ipa_hostname }}"
     # Requisiti dell'immagine ufficiale (systemd dentro container).
     cgroupns_mode: host
-    security_opts: ["seccomp=unconfined"]
+    # security_opts: i profili seccomp/AppArmor di default di Docker bloccano
+    # unshare/mount -> i servizi systemd con sandboxing (dirsrv@, dbus-broker)
+    # falliscono con "Failed to set up mount namespacing: Permission denied"
+    # (status 226/NAMESPACE). seccomp=unconfined sblocca i syscall (inclusa la
+    # nuova mount API: risolve anche "CREDENTIALS: Protocol error" di
+    # systemd-tmpfiles); apparmor=unconfined sblocca mount(). Con CAP_SYS_ADMIN
+    # (sotto) basta a far partire 389-ds. Alternativa piu' invasiva: privileged.
+    security_opts: ["seccomp=unconfined", "apparmor=unconfined"]
     sysctls:
       net.ipv6.conf.all.disable_ipv6: "0"
     capabilities: ["SYS_ADMIN", "SYS_TIME", "NET_ADMIN"]
