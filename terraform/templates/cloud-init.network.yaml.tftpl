@@ -1,17 +1,22 @@
 version: 2
 ethernets:
-  # Nome NIC reale per distro (passato da Terraform): Debian genericcloud = enp1s0,
-  # Rocky 9 cloud = eth0 (net.ifnames=0). Un `match` per MAC sul renderer
-  # NetworkManager di Rocky non applicava l'IPv4 statico; il nome esplicito è reso
-  # in modo affidabile sia da netplan (Debian) sia da NM (Rocky). Il MAC della NIC
-  # resta comunque fissato in Terraform (identità VM deterministica).
+  # Nome NIC reale per distro su questo host (QEMU/KVM, machine type di default),
+  # verificato via guest-agent: Debian 12 genericcloud = ens3, Rocky 9 cloud = eth0
+  # (net.ifnames=0). Si usa il NOME esplicito e NON un `match` per MAC: su Rocky il
+  # renderer selezionato da cloud-init è `sysconfig`, col quale il match per MAC non
+  # applicava l'IPv4 statico. Il MAC resta fissato in Terraform (identità VM stabile).
   ${ifname}:
     dhcp4: false
     dhcp6: false
     addresses:
       - ${ip}/24
+    # Rotta di default come CIDR esplicito 0.0.0.0/0 e NON `to: default`: su Rocky il
+    # renderer `sysconfig` converte v2->v1 e valida la destinazione come rete IP, e
+    # `default` fa fallire il parsing (ValueError "Address default is not a valid ip
+    # address" -> init-local in CRASH, nessun IP applicato). 0.0.0.0/0 è valido per
+    # sysconfig ed equivalente a default nel passthrough netplan (Debian).
     routes:
-      - to: default
+      - to: 0.0.0.0/0
         via: ${gateway}
     nameservers:
       addresses:
