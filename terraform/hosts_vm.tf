@@ -15,11 +15,10 @@ locals {
     "ipa"       = var.vm_image_ipa
   }
 
-  # MAC deterministico per VM. Il network-config di cloud-init matcha la NIC per
-  # MAC, NON per nome: il nome varia tra distro (Debian genericcloud = enp1s0,
-  # Rocky 9 cloud = eth0, perche' usa net.ifnames=0) e un nome fisso lasciava la
-  # VM Rocky senza IP -> ARP incomplete -> "No route to host". 52:54:00 e' l'OUI
-  # QEMU/KVM; gli ultimi due byte ricordano subnet.host.
+  # MAC deterministico per VM: identità stabile della NIC tra ricreazioni. Il
+  # network-config di cloud-init configura la NIC per NOME reale (vedi template:
+  # Rocky=eth0, Debian=enp1s0), non per MAC. 52:54:00 è l'OUI QEMU/KVM; gli ultimi
+  # due byte ricordano subnet.host.
   vm_mac = {
     "ci-runner" = "52:54:00:20:11:0b"
     "k8s-node"  = "52:54:00:30:10:0c"
@@ -52,7 +51,8 @@ resource "libvirt_cloudinit_disk" "vm" {
   })
 
   network_config = templatefile("${path.module}/templates/cloud-init.network.yaml.tftpl", {
-    mac     = local.vm_mac[each.key]
+    # Nome NIC reale per distro: Rocky (ipa) = eth0 (net.ifnames=0), Debian = enp1s0.
+    ifname  = each.key == "ipa" ? "eth0" : "enp1s0"
     ip      = each.value.ip
     gateway = cidrhost(local.segments[each.value.segment].cidr, 1)
     # DNS bootstrap sul fw_router; passa a FreeIPA (.40.10) in Fase B.

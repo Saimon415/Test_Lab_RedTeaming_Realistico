@@ -140,7 +140,17 @@ customize_ipa() { # $1 = immagine
   # porta la propria policy e in VM (systemd nativo) funziona senza attriti.
   virt-customize -a "$1" \
     --install freeipa-server,freeipa-server-dns,ipa-client,python3-libselinux \
-    --run-command 'systemctl disable firewalld 2>/dev/null || true'
+    --run-command 'systemctl disable firewalld 2>/dev/null || true' \
+    --run-command 'rm -f /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg' \
+    --run-command 'grep -rlsZ "config: *disabled" /etc/cloud/cloud.cfg.d/ 2>/dev/null | xargs -0 -r rm -f || true'
+  # IMPORTANTE: le cloud-image RHEL-family spediscono spesso
+  # /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg con "network: {config:
+  # disabled}" -> cloud-init IGNORA il network-config del datasource, la NIC resta
+  # su DHCP (nessun server sulla rete identity interna) e non prende IP statico
+  # (sintomo: eth0 con solo IPv6 link-local, boot bloccato su NetworkManager-wait-
+  # online). Qui RIMUOVIAMO quel disable cosi' cloud-init applica il nostro
+  # network-config (IP statico). Vale solo per la base Rocky; innocuo altrove.
+  #
   # firewalld disabilitato: la segmentazione L3 e' imposta dal ruolo fw_router
   # sull'host (nftables), non dal firewall del guest. Il ruolo identity_freeipa
   # lo ri-assicura comunque spento prima dell'install (idempotenza).

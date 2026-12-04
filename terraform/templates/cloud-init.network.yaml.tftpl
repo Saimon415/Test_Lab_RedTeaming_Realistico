@@ -1,13 +1,13 @@
 version: 2
 ethernets:
-  # Match per MAC, non per nome: il nome della NIC varia tra distro (Debian
-  # genericcloud = enp1s0, Rocky 9 cloud = eth0). Un nome fisso lasciava la VM
-  # senza IP -> ARP incomplete -> "No route to host". Il MAC è fissato in
-  # Terraform (libvirt_domain.network_interface.mac = locals.vm_mac).
-  net0:
-    match:
-      macaddress: "${mac}"
+  # Nome NIC reale per distro (passato da Terraform): Debian genericcloud = enp1s0,
+  # Rocky 9 cloud = eth0 (net.ifnames=0). Un `match` per MAC sul renderer
+  # NetworkManager di Rocky non applicava l'IPv4 statico; il nome esplicito è reso
+  # in modo affidabile sia da netplan (Debian) sia da NM (Rocky). Il MAC della NIC
+  # resta comunque fissato in Terraform (identità VM deterministica).
+  ${ifname}:
     dhcp4: false
+    dhcp6: false
     addresses:
       - ${ip}/24
     routes:
