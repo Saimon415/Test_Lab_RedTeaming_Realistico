@@ -14,6 +14,17 @@ locals {
     "k8s-node"  = var.vm_image_k8s_node
     "ipa"       = var.vm_image_ipa
   }
+
+  # MAC deterministico per VM. Il network-config di cloud-init matcha la NIC per
+  # MAC, NON per nome: il nome varia tra distro (Debian genericcloud = enp1s0,
+  # Rocky 9 cloud = eth0, perche' usa net.ifnames=0) e un nome fisso lasciava la
+  # VM Rocky senza IP -> ARP incomplete -> "No route to host". 52:54:00 e' l'OUI
+  # QEMU/KVM; gli ultimi due byte ricordano subnet.host.
+  vm_mac = {
+    "ci-runner" = "52:54:00:20:11:0b"
+    "k8s-node"  = "52:54:00:30:10:0c"
+    "ipa"       = "52:54:00:40:10:0a"
+  }
 }
 
 resource "libvirt_volume" "vm" {
@@ -41,6 +52,7 @@ resource "libvirt_cloudinit_disk" "vm" {
   })
 
   network_config = templatefile("${path.module}/templates/cloud-init.network.yaml.tftpl", {
+    mac     = local.vm_mac[each.key]
     ip      = each.value.ip
     gateway = cidrhost(local.segments[each.value.segment].cidr, 1)
     # DNS bootstrap sul fw_router; passa a FreeIPA (.40.10) in Fase B.
@@ -66,8 +78,12 @@ resource "libvirt_domain" "vm" {
   }
 
   network_interface {
-    bridge         = "cr-${each.value.segment}" # stesso L2 del segmento Docker
-    wait_for_lease = false                      # IP statico via cloud-init
+    # bridge = stesso L2 del segmento Docker; IP statico via cloud-init (no lease).
+    # mac fisso: il network-config di cloud-init matcha la NIC per MAC, non per nome
+    # (il nome varia tra distro: Debian=enp1s0, Rocky=eth0).
+    bridge         = "cr-${each.value.segment}"
+    mac            = local.vm_mac[each.key]
+    wait_for_lease = false
   }
 
   console {
