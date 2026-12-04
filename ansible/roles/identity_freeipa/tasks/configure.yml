@@ -47,7 +47,6 @@
       community.general.ipa_hbacrule:
         name: ops-ssh-all
         description: "ops -> sshd su tutti gli host"
-        usercategory: ""
         hostcategory: all
         user: [ops]
         hbacsvc: [sshd]
