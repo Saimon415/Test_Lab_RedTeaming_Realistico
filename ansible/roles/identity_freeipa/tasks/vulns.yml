@@ -15,7 +15,7 @@
       community.general.ipa_sudorule:
         name: dev-vim-root
         description: "INTENZIONALE: developers -> sudo vim (privesc GTFOBins)"
-        sudocmd: ["/usr/bin/vim"]
+        cmd: ["/usr/bin/vim"]
         user: [developers]
         hostcategory: all
         runasusercategory: all

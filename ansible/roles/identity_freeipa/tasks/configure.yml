@@ -49,6 +49,6 @@
         description: "ops -> sshd su tutti gli host"
         hostcategory: all
         user: [ops]
-        hbacsvc: [sshd]
+        service: [sshd]
         state: present
         validate_certs: false
