@@ -47,6 +47,12 @@
     comparisons:
       networks: strict
 
+# Readiness reale: dopo la (ri)creazione del container Vault serve qualche secondo
+# prima che il listener sia su. La uri FALLISCE con status -1 (Connection refused)
+# finche' non e' pronto. NB: NON usare `until: _vault_up.status is defined` perche'
+# il modulo valorizza status=-1 anche sul connection-refused -> la condizione sarebbe
+# subito vera e il task fallirebbe al primo tentativo senza attendere. Si attende
+# invece finche' la richiesta ha successo (status in lista = Vault in ascolto).
 - name: Attendi che l'API Vault risponda (anche sealed)
   ansible.builtin.uri:
     url: "{{ vault_addr }}/v1/sys/health"
@@ -54,7 +60,7 @@
   register: _vault_up
   retries: 30
   delay: 3
-  until: _vault_up.status is defined
+  until: _vault_up is succeeded
 
 - name: Init + unseal (idempotente, restart-safe)
   ansible.builtin.import_tasks: init.yml
