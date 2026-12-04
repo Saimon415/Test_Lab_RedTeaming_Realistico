@@ -28,7 +28,13 @@
     image: "{{ vault_image }}"
     state: started
     restart_policy: unless-stopped
-    command: ["server", "-config=/vault/config/vault.hcl"]
+    # L'entrypoint dell'immagine hashicorp/vault, quando il primo arg e' `server`,
+    # aggiunge gia' da solo `-config=$VAULT_CONFIG_DIR` (=/vault/config). Passare qui
+    # anche `-config=/vault/config/vault.hcl` farebbe caricare vault.hcl DUE volte ->
+    # listener "tcp" dichiarato due volte -> "listen tcp4 0.0.0.0:8200: bind: address
+    # already in use" e crash-loop. Si passa quindi solo `server`: la config nel mount
+    # /vault/config viene caricata una sola volta.
+    command: ["server"]
     capabilities: ["IPC_LOCK"]
     env:
       VAULT_ADDR: "http://127.0.0.1:{{ vault_port }}"
