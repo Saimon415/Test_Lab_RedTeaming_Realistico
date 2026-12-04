@@ -62,6 +62,19 @@
   delay: 3
   until: _vault_up is succeeded
 
+# Il processo vault gira come utente non privilegiato 'vault' (uid 100, via su-exec
+# dell'entrypoint). L'immagine pre-crea e chowna /vault/file, /vault/logs, /vault/config,
+# ma NON /vault/data: il volume montato lì nasce root-owned, quindi 'operator init'
+# fallisce con "mkdir /vault/data/core: permission denied". Si forza l'ownership
+# (idempotente) prima dell'init. `docker exec -u 0` perché il default user del
+# container è root.
+- name: Ownership della dir dati Vault (il volume monta root-owned)
+  community.docker.docker_container_exec:
+    container: "{{ vault_container }}"
+    user: "0"
+    command: chown -R vault:vault /vault/data
+  changed_when: false
+
 - name: Init + unseal (idempotente, restart-safe)
   ansible.builtin.import_tasks: init.yml
 
