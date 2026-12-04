@@ -162,9 +162,15 @@ finalize() { # $1 = immagine, $2 = distro
     rocky) clean='dnf clean all' ;;
     *)     clean='apt-get clean' ;;
   esac
+  # Sigilla l'immagine: niente stato cloud-init residuo (instance-id/sem/dati),
+  # altrimenti alla prima accensione della VM cloud-init potrebbe considerare
+  # l'istanza "non nuova" e saltare l'applicazione del network-config. Il
+  # `cloud-init clean` offline è inaffidabile (|| true), quindi rimuoviamo lo
+  # stato a mano via filesystem (operazione sempre valida in virt-customize).
   virt-customize -a "$1" \
     --run-command "$clean" \
-    --run-command 'cloud-init clean --logs 2>/dev/null || true' \
+    --run-command 'cloud-init clean --logs --seed 2>/dev/null || true' \
+    --run-command 'rm -rf /var/lib/cloud/instances /var/lib/cloud/instance /var/lib/cloud/data /var/lib/cloud/sem 2>/dev/null || true' \
     --truncate /etc/machine-id
 }
 

@@ -41,6 +41,15 @@ resource "libvirt_cloudinit_disk" "vm" {
   name = "cr-${each.key}-cloudinit.iso"
   pool = var.libvirt_pool
 
+  # instance-id UNIVOCO per VM. Il volume della VM è una copia dell'immagine base
+  # (che porta già uno stato cloud-init): senza un instance-id nuovo, al primo
+  # boot cloud-init vede "istanza NON nuova" e, con la policy di default che
+  # applica la rete solo su boot-new-instance, SALTA il network-config -> la NIC
+  # resta senza IPv4 ("No network config applied. Neither a new instance nor
+  # datasource network update allowed"). Un instance-id dedicato rende il boot una
+  # "nuova istanza" e la config statica viene applicata.
+  meta_data = "instance-id: cr-${each.key}\nlocal-hostname: ${each.key}\n"
+
   user_data = templatefile("${path.module}/templates/cloud-init.user-data.yaml.tftpl", {
     hostname = each.key
     fqdn     = "${each.key}.${var.domain}"
