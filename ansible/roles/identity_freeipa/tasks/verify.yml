@@ -24,7 +24,7 @@
     tasks_from: assert_http.yml
   vars:
     assert_name: "ipa ca cert"
-    assert_url: "https://{{ ipa_ip }}/ipa/config/ca.crt"
+    assert_url: "https://{{ ipa_hostname }}/ipa/config/ca.crt"
     assert_status: 200
 
 - name: "verify: un utente noto esiste a dominio (functional)"
@@ -33,7 +33,7 @@
     state: present
     validate_certs: false
   environment:
-    IPA_HOST: "{{ ipa_ip }}"
+    IPA_HOST: "{{ ipa_hostname }}"
     IPA_USER: admin
     IPA_PASS: "{{ ipa_admin_password }}"
   register: _u

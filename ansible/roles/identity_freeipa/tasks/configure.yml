@@ -3,7 +3,7 @@
 # dall'ambiente; validate_certs=false perché la CA è self-signed interna.
 - name: Configurazione IPA
   environment:
-    IPA_HOST: "{{ ipa_ip }}"
+    IPA_HOST: "{{ ipa_hostname }}"
     IPA_USER: admin
     IPA_PASS: "{{ ipa_admin_password }}"
   block:

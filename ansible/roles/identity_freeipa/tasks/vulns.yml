@@ -5,7 +5,7 @@
 
 - name: Vulnerabilità FreeIPA
   environment:
-    IPA_HOST: "{{ ipa_ip }}"
+    IPA_HOST: "{{ ipa_hostname }}"
     IPA_USER: admin
     IPA_PASS: "{{ ipa_admin_password }}"
   block:
