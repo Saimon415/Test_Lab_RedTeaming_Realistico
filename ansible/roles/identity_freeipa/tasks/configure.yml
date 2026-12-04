@@ -6,7 +6,25 @@
     IPA_HOST: "{{ ipa_hostname }}"
     IPA_USER: admin
     IPA_PASS: "{{ ipa_admin_password }}"
+    # I moduli ipa_* usano un timeout di default di 10s per chiamata (fallback su
+    # IPA_TIMEOUT). La PRIMA chiamata "a freddo" dopo il readiness supera i 10s
+    # (dirsrv/httpd non ancora caldi) -> "read operation timed out" sul primo item
+    # del loop mentre i successivi passano. Lo si alza a 60s.
+    IPA_TIMEOUT: "60"
   block:
+    # Warm-up: assorbe la prima chiamata a freddo con retry prima dei loop reali.
+    # 'admins' e' un gruppo sempre presente in FreeIPA, quindi state=present e'
+    # idempotente (nessuna modifica), ma forza un login+GET completo.
+    - name: Warm-up API IPA (login a freddo con retry)
+      community.general.ipa_group:
+        name: admins
+        state: present
+        validate_certs: false
+      register: _ipa_warm
+      retries: 6
+      delay: 5
+      until: _ipa_warm is succeeded
+
     - name: Gruppi
       community.general.ipa_group:
         name: "{{ item }}"
