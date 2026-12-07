@@ -24,15 +24,18 @@
 # registrazione del nodo puo' richiedere ~7 min. Senza attendere il nodo Ready,
 # i manifest si applicano su un cluster senza nodi e i pod restano Pending.
 # jsonpath node-agnostic (cluster single-node): "True" solo quando Ready.
+# Si usa `kubectl wait` e NON jsonpath: il modulo command fa shlex-split e toglie
+# gli apici, cosi' `?(@.type=="Ready")` arrivava a kubectl senza apici (==Ready) e
+# non matchava nulla -> stdout vuoto. `wait` evita del tutto il jsonpath. Quando il
+# nodo non esiste ancora, wait torna subito rc!=0 ("no matching resources"): i retry
+# coprono i ~10 min di registrazione; quando esiste, blocca finche' Ready.
 - name: Attendi che il nodo k3s sia registrato e Ready (boot lento sotto I/O)
   become: true
-  ansible.builtin.command: >-
-    k3s kubectl get nodes
-    -o jsonpath={.items[*].status.conditions[?(@.type=="Ready")].status}
+  ansible.builtin.command: k3s kubectl wait --for=condition=Ready nodes --all --timeout=60s
   register: _k3s_node_ready
-  retries: 60
-  delay: 10
-  until: _k3s_node_ready.stdout is search("True")
+  retries: 50
+  delay: 12
+  until: _k3s_node_ready.rc == 0
   changed_when: false
 
 - name: Copia il tar dell'immagine orders-api sul nodo

@@ -1,19 +1,16 @@
 ---
 # Self-check k3s: nodo Ready + microservizio orders-api in rollout completo.
-# NB: il vecchio check ('Ready' not in stdout, one-shot) era fragile: "NotReady"
-# contiene "Ready", e senza retry falliva se il nodo non si era ancora registrato
-# (vedi commento in main.yml: registrazione lenta sotto I/O). jsonpath robusto +
-# retry.
+# NB: il vecchio check ('Ready' not in stdout, one-shot) era fragile ("NotReady"
+# contiene "Ready") e senza retry. Si usa `kubectl wait` (niente jsonpath, vedi
+# main.yml); a questo punto il nodo e' gia' Ready, quindi passa subito.
 - name: "verify: nodo k3s Ready"
   become: true
-  ansible.builtin.command: >-
-    k3s kubectl get nodes
-    -o jsonpath={.items[*].status.conditions[?(@.type=="Ready")].status}
+  ansible.builtin.command: k3s kubectl wait --for=condition=Ready nodes --all --timeout=60s
   register: _nodes
   changed_when: false
-  retries: 30
+  retries: 10
   delay: 10
-  until: _nodes.stdout is search("True")
+  until: _nodes.rc == 0
 
 - name: "verify: rollout di orders-api completato"
   become: true
