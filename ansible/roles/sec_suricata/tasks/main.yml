@@ -53,6 +53,9 @@
   community.docker.docker_container:
     name: "{{ suricata_container }}"
     image: "{{ suricata_image }}"
+    # Host carico (3 VM + GitLab + ~10 container su 32GB): il create/start del
+    # daemon puo' superare i 60s di default del modulo -> "Read timed out".
+    timeout: 300
     state: started
     restart_policy: unless-stopped
     network_mode: host

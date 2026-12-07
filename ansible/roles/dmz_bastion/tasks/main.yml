@@ -72,6 +72,8 @@
   community.docker.docker_container:
     name: "{{ bastion_container }}"
     image: "{{ bastion_image }}"
+    # Host carico: evita "Read timed out" sul create/start (default 60s).
+    timeout: 300
     state: started
     restart_policy: unless-stopped
     capabilities:
