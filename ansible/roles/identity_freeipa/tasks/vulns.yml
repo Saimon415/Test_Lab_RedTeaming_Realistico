@@ -8,6 +8,11 @@
     IPA_HOST: "{{ ipa_hostname }}"
     IPA_USER: admin
     IPA_PASS: "{{ ipa_admin_password }}"
+    # Stesso motivo di configure.yml: i moduli ipa_* hanno timeout di default 10s.
+    # Quando la VM ipa e' appena riavviata, dirsrv/httpd restano lenti per un po'
+    # e anche il solo 'login' supera i 10s -> "read operation timed out" sul primo
+    # ipa_sudorule. Si alza a 60s.
+    IPA_TIMEOUT: "60"
   block:
     # T1548.003 — sudo passwordless verso un binario GTFOBins (vim -> shell root).
     # Detection: Wazuh regola su esecuzione sudo + spawn di shell figlia da vim.

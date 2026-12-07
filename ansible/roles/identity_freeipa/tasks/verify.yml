@@ -36,6 +36,7 @@
     IPA_HOST: "{{ ipa_hostname }}"
     IPA_USER: admin
     IPA_PASS: "{{ ipa_admin_password }}"
+    IPA_TIMEOUT: "60"  # come configure/vulns: assorbe FreeIPA lento post-reboot
   register: _u
   changed_when: false
   failed_when: _u.user is not defined
