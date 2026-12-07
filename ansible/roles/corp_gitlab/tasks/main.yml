@@ -49,7 +49,12 @@
     url: "http://{{ gitlab_ip }}:{{ gitlab_http_port }}/users/sign_in"
     status_code: [200]
   register: _gl
-  retries: 80
+  # Budget generoso: a freddo, su host carico (tutto il range si avvia insieme),
+  # il boot completo di GitLab puo' superare i 20 min. 80x15s=20min era troppo
+  # poco e il run abortiva (any_errors_fatal) mentre GitLab stava ancora salendo:
+  # diventava healthy pochi minuti dopo. 160x15s=40min di tetto, consumati solo a
+  # boot lento; a GitLab gia' su la readiness passa al primo tentativo.
+  retries: 160
   delay: 15
   until: _gl.status == 200
 
