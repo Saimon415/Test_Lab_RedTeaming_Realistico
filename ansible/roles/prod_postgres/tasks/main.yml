@@ -45,8 +45,12 @@
     container: "{{ pg_container }}"
     command: pg_isready -U postgres -d {{ pg_database }}
   register: _pg_ready
-  retries: 30
-  delay: 3
+  # Primo bootstrap: l'entrypoint fa initdb + esegue init.sql su un server
+  # temporaneo, poi stop e restart del server vero. Su host carico il ciclo
+  # completo supera i 90s (30x3s): la readiness falliva mentre il DB stava
+  # ancora inizializzando, diventando pronto poco dopo. 60x5s=300s di tetto.
+  retries: 60
+  delay: 5
   until: _pg_ready.rc == 0
   changed_when: false
 
