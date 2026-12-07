@@ -18,6 +18,23 @@
   until: _k3s_ready.rc == 0
   changed_when: false
 
+# L'API /readyz risponde quando il control-plane e' su, ma il kubelet registra
+# il Node OGGETTO molto piu' tardi: su host carico (3 VM + GitLab + container su
+# 32GB) il datastore kine/SQLite va in "Slow SQL" (insert da 2-11s) e la
+# registrazione del nodo puo' richiedere ~7 min. Senza attendere il nodo Ready,
+# i manifest si applicano su un cluster senza nodi e i pod restano Pending.
+# jsonpath node-agnostic (cluster single-node): "True" solo quando Ready.
+- name: Attendi che il nodo k3s sia registrato e Ready (boot lento sotto I/O)
+  become: true
+  ansible.builtin.command: >-
+    k3s kubectl get nodes
+    -o jsonpath={.items[*].status.conditions[?(@.type=="Ready")].status}
+  register: _k3s_node_ready
+  retries: 60
+  delay: 10
+  until: _k3s_node_ready.stdout is search("True")
+  changed_when: false
+
 - name: Copia il tar dell'immagine orders-api sul nodo
   become: true
   ansible.builtin.copy:
