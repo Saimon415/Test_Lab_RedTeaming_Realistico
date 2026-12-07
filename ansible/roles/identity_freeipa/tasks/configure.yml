@@ -21,7 +21,7 @@
         state: present
         validate_certs: false
       register: _ipa_warm
-      retries: 6
+      retries: 12
       delay: 5
       until: _ipa_warm is succeeded
 
@@ -30,6 +30,13 @@
     # con password corretta) a metà sequenza. I moduli sono idempotenti, quindi
     # ritentare è sicuro; un 401 PERSISTENTE (lockout reale) emergerebbe come
     # esaurimento dei retry.
+    # Budget 20x10s=200s per item: su host carico (deploy dell'intero range +
+    # 3 VM su una singola macchina, load ~15) la finestra di 401 transienti puo'
+    # superare i 64s (8x8s) e abortire il run su UN item mentre i successivi
+    # passano. Che l'item dopo passi subito conferma che non e' un lockout
+    # (i 401 transienti non contano come fallimenti credenziali): allargare e'
+    # sicuro e necessario perche' setup.sh rifa' Identity a ogni run con tutti i
+    # container gia' su (load di base alto).
     - name: Gruppi
       community.general.ipa_group:
         name: "{{ item }}"
@@ -37,8 +44,8 @@
       loop: "{{ ipa_groups }}"
       register: _r_groups
       until: _r_groups is succeeded
-      retries: 8
-      delay: 8
+      retries: 20
+      delay: 10
 
     - name: Utenti dipendenti
       community.general.ipa_user:
@@ -51,8 +58,8 @@
         label: "{{ item.login }}"
       register: _r_users
       until: _r_users is succeeded
-      retries: 8
-      delay: 8
+      retries: 20
+      delay: 10
 
     - name: Appartenenza ai gruppi
       community.general.ipa_group:
@@ -65,8 +72,8 @@
         label: "{{ item.login }} -> {{ item.group }}"
       register: _r_membership
       until: _r_membership is succeeded
-      retries: 8
-      delay: 8
+      retries: 20
+      delay: 10
 
     - name: Account di servizio (utenti di sistema)
       community.general.ipa_user:
@@ -79,8 +86,8 @@
         label: "{{ item.login }}"
       register: _r_svcacct
       until: _r_svcacct is succeeded
-      retries: 8
-      delay: 8
+      retries: 20
+      delay: 10
 
     - name: Regola HBAC — gli ops possono SSH ovunque (accesso legittimo)
       community.general.ipa_hbacrule:
@@ -93,5 +100,5 @@
         validate_certs: false
       register: _r_hbac
       until: _r_hbac is succeeded
-      retries: 8
-      delay: 8
+      retries: 20
+      delay: 10
