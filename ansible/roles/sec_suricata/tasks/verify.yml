@@ -13,10 +13,13 @@
   delay: 4
   until: _suri_test is succeeded
 
+# NB: il thread principale di Suricata ha comm 'Suricata-Main' (prctl), quindi
+# `pgrep -x suricata` (match esatto sul nome) non trova mai nulla. Si matcha
+# invece la command line completa con -f.
 - name: "verify: processo suricata attivo"
   community.docker.docker_container_exec:
     container: "{{ suricata_container }}"
-    command: pgrep -x suricata
+    command: pgrep -f /usr/bin/suricata
   register: _suri_proc
   changed_when: false
   failed_when: _suri_proc.rc != 0
