@@ -67,4 +67,20 @@
     <session_timeout>15m</session_timeout>
   </rule_test>
 
+  <!-- Enrollment automatico degli agent (agent-auth su 1515): la VM k8s-node
+       registra il proprio wazuh-agent che inoltra gli eventi Falco al manager.
+       Senza questo blocco authd resta disabilitato (1515 chiusa) e la
+       registrazione fallisce con "(1208) Unable to connect to enrollment
+       service". Range interno: nessuna password e nessuna verifica host; authd
+       genera da solo il certificato self-signed al primo avvio. -->
+  <auth>
+    <disabled>no</disabled>
+    <port>1515</port>
+    <use_source_ip>no</use_source_ip>
+    <purge>no</purge>
+    <use_password>no</use_password>
+    <ssl_verify_host>no</ssl_verify_host>
+    <ssl_auto_negotiate>no</ssl_auto_negotiate>
+  </auth>
+
 </ossec_config>
