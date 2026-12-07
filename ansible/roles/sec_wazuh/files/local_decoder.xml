@@ -7,8 +7,11 @@
   qui NON ridefiniamo 'json'. Aggiungiamo solo un fallback testuale per la
   webapp, nel caso venga configurata in modalità log non-JSON.
 -->
+<!-- prematch in PCRE2: il motore os_regex di default non accetta gli escape
+     \[ \] (dà "Syntax error on regex" e analysisd va in CRITICAL). Con
+     type="pcre2" le parentesi quadre escapate sono valide. -->
 <decoder name="nebuladocs-sec">
-  <prematch>^nebuladocs\[sec\]: </prematch>
+  <prematch type="pcre2">^nebuladocs\[sec\]: </prematch>
 </decoder>
 
 <decoder name="nebuladocs-sec-fields">

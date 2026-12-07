@@ -47,11 +47,24 @@
         ipv4_address: "{{ wazuh_ip }}"
     comparisons:
       networks: strict
+    # L'init dell'immagine (0-wazuh-init -> mount_permanent_data) popola le dir
+    # "permanenti" di base (etc, logs, queue, ...) da data_tmp SOLO se la dir e'
+    # vuota: se ci trova gia' qualcosa la considera "already mounted" e salta la
+    # copia del baseline. Due conseguenze, entrambe gestite qui:
+    #  1) La config custom va montata sotto /wazuh-config-mount, NON in
+    #     /var/ossec/etc: altrimenti etc diventa non-vuota -> salto del baseline ->
+    #     manca etc/shared/ar.conf -> analysisd CRITICAL, porta 1514 chiusa.
+    #     L'init poi fa `cp -r /wazuh-config-mount/* /var/ossec`.
+    #  2) I log del range NON vanno montati sotto /var/ossec/logs (dir permanente):
+    #     un submount li' rende /var/ossec/logs non-vuota -> salto del baseline ->
+    #     mancano logs/archives, logs/alerts, ... -> analysisd CRITICAL su
+    #     'logs/archives'. Si montano quindi fuori, su /range-logs (ro, live), e
+    #     ossec.conf punta le localfile li' (vedi ossec.conf.j2).
     volumes:
-      - "/opt/cr-range/wazuh/ossec.conf:/var/ossec/etc/ossec.conf:ro"
-      - "/opt/cr-range/wazuh/local_rules.xml:/var/ossec/etc/rules/local_rules.xml:ro"
-      - "/opt/cr-range/wazuh/local_decoder.xml:/var/ossec/etc/decoders/local_decoder.xml:ro"
-      - "/opt/cr-range/telemetry:/var/ossec/logs/range:ro"
+      - "/opt/cr-range/wazuh/ossec.conf:/wazuh-config-mount/etc/ossec.conf:ro"
+      - "/opt/cr-range/wazuh/local_rules.xml:/wazuh-config-mount/etc/rules/local_rules.xml:ro"
+      - "/opt/cr-range/wazuh/local_decoder.xml:/wazuh-config-mount/etc/decoders/local_decoder.xml:ro"
+      - "/opt/cr-range/telemetry:/range-logs:ro"
     ulimits:
       - "nofile:65536:65536"
 
