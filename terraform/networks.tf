@@ -41,6 +41,23 @@ resource "docker_network" "seg" {
     # Nome deterministico del bridge Linux: così le VM libvirt possono
     # agganciarsi allo stesso L2 (network_interface.bridge = "cr-<seg>").
     "com.docker.network.bridge.name" = "cr-${each.key}"
+
+    # Docker >= 28 aggiunge, in `table ip raw` PREROUTING, una regola anti-spoofing
+    # per OGNI IP container ("ip daddr <ip> iifname != <bridge> drop") che scarta
+    # ogni pacchetto inter-bridge PRIMA del conntrack e PRIMA di DOCKER-USER/fw. La
+    # doc Docker è esplicita: essendo droppato in raw, NON è possibile ammetterlo da
+    # DOCKER-USER. Questa regola annulla il design del lab: blocca TUTTI i flussi
+    # inter-segmento instradati dall'host via fw_router (edge->corp, corp->identity,
+    # prod->vault e la telemetria ->security — es. l'enrollment dell'agent Falco
+    # k8s-node(prod) -> wazuh(security):1515, che andava in timeout).
+    #
+    # `nat-unprotected` (gateway mode introdotto in Docker 29) mantiene NAT e
+    # port-publishing identici a `nat`, ma NON crea la regola raw: la rete "accetta
+    # il traffico inoltrato". La protezione L3 resta così interamente a fw_router
+    # (table inet fw: policy drop + soli fw_allowed_flows), ESATTAMENTE come dichiara
+    # il commento in testa a questo file. Non apre nulla verso Internet (quello lo
+    # nega fw_router), rimuove solo il drop di Docker che scavalcava la policy.
+    "com.docker.network.bridge.gateway_mode_ipv4" = "nat-unprotected"
   }
 
   labels {

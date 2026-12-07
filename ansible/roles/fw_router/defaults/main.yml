@@ -7,11 +7,6 @@ fw_segments:
   identity: "10.10.40.0/24"
   security: "10.10.50.0/24"
 
-# Supernet che copre tutti i segmenti (tutti /24 sotto questo /16). Serve alla
-# deroga all'isolamento inter-bridge di Docker in DOCKER-USER (vedi tasks): la
-# policy L3 resta interamente a `table inet fw`.
-fw_range_supernet: "10.10.0.0/16"
-
 # Matrice dei flussi inter-segmento consentiti. Tutto il resto = log + DROP.
 # Modella il minimo necessario affinché le kill chain siano percorribili ma
 # la segmentazione resti reale (il Red Team deve "guadagnarsi" il movimento).
