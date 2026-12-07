@@ -26,6 +26,8 @@
   community.docker.docker_container:
     name: "{{ vault_container }}"
     image: "{{ vault_image }}"
+    # Host carico: evita "Read timed out (read timeout=60)" sul create/start.
+    timeout: 300
     state: started
     restart_policy: unless-stopped
     # L'entrypoint dell'immagine hashicorp/vault, quando il primo arg e' `server`,
