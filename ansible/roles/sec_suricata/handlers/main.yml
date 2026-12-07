@@ -2,5 +2,7 @@
 - name: Riavvia suricata
   community.docker.docker_container:
     name: "{{ suricata_container }}"
+    # Host carico: il restart via API puo' superare i 60s di default e abortire.
+    timeout: 300
     state: started
     restart: true

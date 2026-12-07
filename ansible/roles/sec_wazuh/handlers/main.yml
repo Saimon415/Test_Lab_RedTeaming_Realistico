@@ -5,6 +5,9 @@
 - name: Riavvia wazuh manager
   community.docker.docker_container_exec:
     container: "{{ wazuh_container }}"
+    # wazuh-control restart riavvia tutti i demoni in sincrono: su host carico
+    # puo' superare i 60s di default del client Docker e abortire il run.
+    timeout: 300
     command: /var/ossec/bin/wazuh-control restart
   register: _wazuh_restart
   changed_when: true
