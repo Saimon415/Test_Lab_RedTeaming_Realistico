@@ -26,6 +26,10 @@
         runasusercategory: all
         state: present
         validate_certs: false
+      register: _r_sudovim
+      until: _r_sudovim is succeeded
+      retries: 8
+      delay: 8
 
     # T1550.003 — delega vincolata (S4U2proxy): un servizio può impersonare
     # utenti verso un altro servizio. Detection: Suricata/Wazuh su ticket S4U
@@ -57,3 +61,7 @@
         user: ["svc-backup"]
         append: true
         validate_certs: false
+      register: _r_svcbackup
+      until: _r_svcbackup is succeeded
+      retries: 8
+      delay: 8

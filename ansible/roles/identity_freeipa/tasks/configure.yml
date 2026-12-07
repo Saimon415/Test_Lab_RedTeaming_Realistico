@@ -25,11 +25,20 @@
       delay: 5
       until: _ipa_warm is succeeded
 
+    # Retry su tutti i task ipa_*: su VM ipa appena riavviata l'API FreeIPA ha
+    # transienti (login che va in timeout, o 401 momentaneo dal KDC/dirsrv anche
+    # con password corretta) a metà sequenza. I moduli sono idempotenti, quindi
+    # ritentare è sicuro; un 401 PERSISTENTE (lockout reale) emergerebbe come
+    # esaurimento dei retry.
     - name: Gruppi
       community.general.ipa_group:
         name: "{{ item }}"
         validate_certs: false
       loop: "{{ ipa_groups }}"
+      register: _r_groups
+      until: _r_groups is succeeded
+      retries: 8
+      delay: 8
 
     - name: Utenti dipendenti
       community.general.ipa_user:
@@ -40,6 +49,10 @@
       loop: "{{ ipa_users }}"
       loop_control:
         label: "{{ item.login }}"
+      register: _r_users
+      until: _r_users is succeeded
+      retries: 8
+      delay: 8
 
     - name: Appartenenza ai gruppi
       community.general.ipa_group:
@@ -50,6 +63,10 @@
       loop: "{{ ipa_users }}"
       loop_control:
         label: "{{ item.login }} -> {{ item.group }}"
+      register: _r_membership
+      until: _r_membership is succeeded
+      retries: 8
+      delay: 8
 
     - name: Account di servizio (utenti di sistema)
       community.general.ipa_user:
@@ -60,6 +77,10 @@
       loop: "{{ ipa_service_accounts }}"
       loop_control:
         label: "{{ item.login }}"
+      register: _r_svcacct
+      until: _r_svcacct is succeeded
+      retries: 8
+      delay: 8
 
     - name: Regola HBAC — gli ops possono SSH ovunque (accesso legittimo)
       community.general.ipa_hbacrule:
@@ -70,3 +91,7 @@
         service: [sshd]
         state: present
         validate_certs: false
+      register: _r_hbac
+      until: _r_hbac is succeeded
+      retries: 8
+      delay: 8
