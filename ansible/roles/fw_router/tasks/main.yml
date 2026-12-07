@@ -37,5 +37,28 @@
 - name: Applica subito le regole se il template è cambiato
   ansible.builtin.meta: flush_handlers
 
+# Docker popola DOCKER-BRIDGE con regole per-container
+# "ip daddr <container> iifname != <bridge> drop" che scartano OGNI flusso
+# inter-segmento (anche quelli AMMESSI da fw_router) prima che raggiungano il
+# bridge di destinazione: es. l'enrollment dell'agent Falco
+# k8s-node(prod) -> wazuh(security):1515 moriva droppato (la connessione andava
+# in timeout). DOCKER-USER è la PRIMA catena valutata nel FORWARD del filtro:
+# accettando qui il traffico intra-range si scavalca l'isolamento per-container
+# di Docker e si lascia a `table inet fw` (policy drop + soli flussi espliciti,
+# vedi fw_allowed_flows) l'UNICA autorità L3 — com'è per design (vedi
+# terraform/networks.tf). NON apre nulla verso Internet (daddr fuori dal range
+# non matcha) e fw continua a DROPpare ogni flusso inter-segmento non ammesso:
+# la segmentazione resta reale, qui si rimuove solo un drop di Docker che
+# scavalcava la policy.
+- name: Docker non isola i flussi inter-segmento (fw_router è l'unica autorità L3)
+  ansible.builtin.iptables:
+    chain: DOCKER-USER
+    source: "{{ fw_range_supernet }}"
+    destination: "{{ fw_range_supernet }}"
+    jump: ACCEPT
+    action: insert
+    comment: "cr-range inter-segment: policy delegata a fw_router (table inet fw)"
+    state: present
+
 - name: Self-check del ruolo (gate)
   ansible.builtin.import_tasks: verify.yml
