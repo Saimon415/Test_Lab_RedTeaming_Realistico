@@ -3,10 +3,20 @@
 # attesa; ogni sample benigno NON deve far scattare alcuna regola "attack".
 # Deterministico (solo logica delle regole), indipendente dallo stato infra.
 
+# NB: wazuh-logtest si invoca SENZA -v. In modalità -v stampa l'albero di
+# valutazione ("Trying rule: <id>" e "*Rule <id> matched") per OGNI regola
+# candidata, anche quelle che vengono poi SCAVALCATE dall'alert finale. Es.: su
+# un sample benigno di shell in container autorizzato, 100300 "matcha" nella
+# catena ma la regola finale è 100002 (livello 0, atteso). Con -v l'id 100300
+# comparirebbe comunque nell'output e il controllo falsi-positivi (ricerca per
+# sottostringa degli id "attack") scatterebbe a vuoto. Senza -v l'output riporta
+# SOLO la regola finale effettivamente scattata (Phase 3: `id: '<...>'`), che è
+# l'unica da giudicare. L'analisi finisce comunque su STDERR, quindi i controlli
+# guardano (stdout + stderr).
 - name: "baseline — veri positivi (deve scattare la regola attesa)"
   community.docker.docker_container_exec:
     container: "{{ baseline_wazuh_container }}"
-    command: /var/ossec/bin/wazuh-logtest -v
+    command: /var/ossec/bin/wazuh-logtest
     stdin: "{{ item.log }}"
     stdin_add_newline: true
   loop: "{{ baseline_attack_samples }}"
@@ -14,9 +24,6 @@
     label: "{{ item.name }} -> attesa {{ item.expect }}"
   changed_when: false
   register: _bl_tp
-  # wazuh-logtest -v scrive l'analisi (fasi, id regola) su STDERR, non su stdout:
-  # controllare solo stdout faceva fallire sempre il match (retry esauriti ->
-  # "Action failed"). Stessa correzione gia' applicata in sec_wazuh/verify.yml.
   until: item.expect in (_bl_tp.stdout + _bl_tp.stderr)
   retries: 5
   delay: 4
@@ -25,7 +32,7 @@
 - name: "baseline — falsi positivi (nessuna regola attack deve scattare)"
   community.docker.docker_container_exec:
     container: "{{ baseline_wazuh_container }}"
-    command: /var/ossec/bin/wazuh-logtest -v
+    command: /var/ossec/bin/wazuh-logtest
     stdin: "{{ item.log }}"
     stdin_add_newline: true
   loop: "{{ baseline_benign_samples }}"
@@ -33,9 +40,9 @@
     label: "{{ item.name }}"
   changed_when: false
   register: _bl_fp
-  # Anche qui l'analisi (e gli id regola) sono su STDERR: la ricerca di un id
-  # "attack" deve guardare stdout+stderr, altrimenti non rileverebbe MAI un
-  # falso positivo (controllo di sicurezza sempre verde a vuoto).
+  # Senza -v (vedi nota sopra) l'output contiene solo la regola finale scattata:
+  # se è un id "attack" è un falso positivo reale. L'analisi è su STDERR, quindi
+  # si cerca in (stdout + stderr).
   failed_when: >-
     baseline_attack_rule_ids
     | select('in', (_bl_fp.stdout + _bl_fp.stderr)) | list | length > 0
