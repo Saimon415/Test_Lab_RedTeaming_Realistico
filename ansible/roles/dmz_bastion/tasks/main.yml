@@ -37,6 +37,10 @@
     source: build
     build:
       path: "{{ bastion_build_context }}"
+      # apt-get install nel Dockerfile: lo step RUN gira sul bridge di default,
+      # il cui egress e' bloccato dalle nftables del range. network=host usa la
+      # rete dell'host (che ha egress), come dice il nome del task.
+      network: host
     state: present
     force_source: false
 

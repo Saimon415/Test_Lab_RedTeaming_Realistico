@@ -7,6 +7,10 @@
     name: "{{ orders_image }}"
     build:
       path: "{{ orders_build_dir }}"
+      # pip install nel Dockerfile: build sul bridge di default -> egress bloccato
+      # dalle nftables del range. network=host usa la rete dell'host (con egress),
+      # a provisioning-time; il container gira poi come immagine caricata sul nodo k3s.
+      network: host
     source: build
     force_source: true
 

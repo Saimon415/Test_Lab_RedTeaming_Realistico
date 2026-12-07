@@ -7,6 +7,13 @@
     name: "{{ webapp_image }}"
     build:
       path: "{{ webapp_build_dir }}"
+      # Build con rete host: lo step `RUN pip install` gira in un container sul
+      # bridge di default, il cui egress e' bloccato dalle regole nftables
+      # restrittive del range -> 'Temporary failure in name resolution' su PyPI.
+      # Con network=host la build usa il namespace di rete dell'host (stessa via
+      # con cui funziona il pull delle immagini), mentre i container a RUNTIME
+      # restano sui segmenti isolati. Provisioning-time, non runtime.
+      network: host
     source: build
     force_source: true # riflette sempre il codice corrente (cache layer veloce)
 
