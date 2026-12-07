@@ -14,10 +14,13 @@
     label: "{{ item.name }} -> attesa {{ item.expect }}"
   changed_when: false
   register: _bl_tp
-  until: item.expect in _bl_tp.stdout
+  # wazuh-logtest -v scrive l'analisi (fasi, id regola) su STDERR, non su stdout:
+  # controllare solo stdout faceva fallire sempre il match (retry esauriti ->
+  # "Action failed"). Stessa correzione gia' applicata in sec_wazuh/verify.yml.
+  until: item.expect in (_bl_tp.stdout + _bl_tp.stderr)
   retries: 5
   delay: 4
-  failed_when: item.expect not in _bl_tp.stdout
+  failed_when: item.expect not in (_bl_tp.stdout + _bl_tp.stderr)
 
 - name: "baseline — falsi positivi (nessuna regola attack deve scattare)"
   community.docker.docker_container_exec:
@@ -30,6 +33,9 @@
     label: "{{ item.name }}"
   changed_when: false
   register: _bl_fp
+  # Anche qui l'analisi (e gli id regola) sono su STDERR: la ricerca di un id
+  # "attack" deve guardare stdout+stderr, altrimenti non rileverebbe MAI un
+  # falso positivo (controllo di sicurezza sempre verde a vuoto).
   failed_when: >-
     baseline_attack_rule_ids
-    | select('in', _bl_fp.stdout) | list | length > 0
+    | select('in', (_bl_fp.stdout + _bl_fp.stderr)) | list | length > 0
