@@ -33,6 +33,7 @@
     src: nginx.conf.j2
     dest: "{{ edge_state_dir }}/nginx.conf"
     mode: "0644"
+  register: _edge_cfg
   notify: Ricarica edge nginx
 
 # Pubblicazione host->container: "[bind:]porta:porta" per ogni porta.
@@ -46,7 +47,14 @@
   community.docker.docker_container:
     name: "{{ edge_container }}"
     image: "{{ edge_image }}"
+    # Host carico: evita "Read timed out" sul create/start (default 60s).
+    timeout: 300
     state: started
+    # nginx.conf è un bind-mount di FILE: un re-render del template crea un nuovo
+    # inode che il container (agganciato al vecchio inode) non vede con un semplice
+    # reload. Quando la config cambia, si RICREA il container così riaggancia il
+    # file aggiornato. A config invariata non c'è churn.
+    recreate: "{{ _edge_cfg is changed }}"
     restart_policy: unless-stopped
     networks:
       - name: "{{ edge_network }}"

@@ -37,6 +37,10 @@
     source: build
     build:
       path: "{{ bastion_build_context }}"
+      # apt-get install nel Dockerfile: lo step RUN gira sul bridge di default,
+      # il cui egress e' bloccato dalle nftables del range. network=host usa la
+      # rete dell'host (che ha egress), come dice il nome del task.
+      network: host
     state: present
     force_source: false
 
@@ -44,10 +48,13 @@
   ansible.builtin.template:
     src: "{{ item.src }}"
     dest: "{{ bastion_state_dir }}/{{ item.dest }}"
-    mode: "0640"
+    # fwknopd pretende 0600 su access.conf (altrimenti avvisa); il client rc va
+    # comunque copiato come ~/.fwknoprc 0600. Teniamoli entrambi 0600.
+    mode: "0600"
   loop:
     - { src: access.conf.j2, dest: access.conf }
     - { src: fwknoprc.j2, dest: fwknoprc }
+  register: _bastion_cfg
 
 - name: Chiave pubblica autorizzata (file sempre presente; vuoto se non fornita)
   ansible.builtin.copy:
@@ -68,7 +75,14 @@
   community.docker.docker_container:
     name: "{{ bastion_container }}"
     image: "{{ bastion_image }}"
+    # Host carico: evita "Read timed out" sul create/start (default 60s).
+    timeout: 300
     state: started
+    # access.conf è un bind-mount di FILE: un re-render del template crea un
+    # nuovo inode che il container (agganciato al vecchio) non vede con un
+    # semplice restart. Quando la config cambia, si RICREA il container così
+    # riaggancia il file aggiornato. A config invariata non c'è churn.
+    recreate: "{{ _bastion_cfg is changed }}"
     restart_policy: unless-stopped
     capabilities:
       - NET_ADMIN

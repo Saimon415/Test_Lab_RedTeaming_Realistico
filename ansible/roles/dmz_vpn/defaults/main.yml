@@ -10,6 +10,10 @@ vpn_network: cr-dmz
 vpn_listen_port: 51820
 vpn_publish_bind: ""          # IP LAN dell'host ("" = tutte le interfacce)
 vpn_peers: 2                  # numero di config peer generate
-vpn_server_url: "auto"        # endpoint annunciato ai peer
+# Endpoint annunciato ai peer. "auto" = rileva l'IP LAN dell'host OFFLINE (vedi
+# tasks/main.yml): NON usare il SERVERURL="auto" nativo di linuxserver/wireguard,
+# che fa un lookup Internet qui bloccato. Imposta un IP/hostname esplicito per
+# forzarlo.
+vpn_server_url: "auto"
 vpn_allowed_ips: "10.10.10.0/24"   # i peer raggiungono la DMZ (poi pivot via matrice)
 vpn_state_dir: /opt/cr-range/vpn

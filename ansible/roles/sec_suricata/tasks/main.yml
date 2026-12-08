@@ -15,9 +15,15 @@
       Network '{{ suricata_monitor_docker_net }}' assente: eseguire prima
       'terraform apply' (networks.tf) che crea i bridge dei segmenti.
 
+# Il nome dell'interfaccia bridge sull'host NON e' sempre 'br-<id[:12]>': le
+# network del range sono create (Terraform) con un nome bridge esplicito
+# (com.docker.network.bridge.name = 'cr-dmz'), quindi l'host vede 'cr-dmz' e non
+# 'br-d82e0dac6cfa'. Si usa l'opzione se presente, col fallback al default Docker.
 - name: Deriva il nome dell'interfaccia bridge sull'host
   ansible.builtin.set_fact:
-    suricata_iface: "br-{{ _dmz_net.network.Id[:12] }}"
+    suricata_iface: >-
+      {{ (_dmz_net.network.Options | default({})).get('com.docker.network.bridge.name')
+         | default('br-' ~ _dmz_net.network.Id[:12], true) }}
 
 - name: Directory di config, regole e log (telemetria condivisa)
   ansible.builtin.file:
@@ -47,6 +53,9 @@
   community.docker.docker_container:
     name: "{{ suricata_container }}"
     image: "{{ suricata_image }}"
+    # Host carico (3 VM + GitLab + ~10 container su 32GB): il create/start del
+    # daemon puo' superare i 60s di default del modulo -> "Read timed out".
+    timeout: 300
     state: started
     restart_policy: unless-stopped
     network_mode: host
@@ -56,9 +65,17 @@
       - SYS_NICE
     command: >-
       -c /etc/suricata/suricata.yaml -i {{ suricata_iface }} -v
+    # NB: l'entrypoint di jasonish/suricata, quando trova le capability
+    # (sys_nice+net_admin) droppa all'utente 'suricata' ed esegue PRIMA
+    # `chown -R suricata:suricata /etc/suricata /var/lib/suricata ...`. Con `set -e`
+    # un chown fallito fa uscire l'entrypoint -> container in crash-loop. Se config
+    # e regole fossero montate :ro il chown fallirebbe ("Read-only file system"),
+    # quindi vanno montate in scrittura. Il contenuto resta comunque rigenerato in
+    # modo deterministico da Ansible ad ogni run (template/copy), non e' mutabile
+    # dall'esterno in modo persistente.
     volumes:
-      - "{{ suricata_conf_dir }}/suricata.yaml:/etc/suricata/suricata.yaml:ro"
-      - "{{ suricata_conf_dir }}/rules:/var/lib/suricata/rules:ro"
+      - "{{ suricata_conf_dir }}/suricata.yaml:/etc/suricata/suricata.yaml"
+      - "{{ suricata_conf_dir }}/rules:/var/lib/suricata/rules"
       - "{{ suricata_log_dir }}:/var/log/suricata"
 
 - name: Applica eventuali riavvii di config prima del gate

@@ -3,15 +3,49 @@
 # dall'ambiente; validate_certs=false perché la CA è self-signed interna.
 - name: Configurazione IPA
   environment:
-    IPA_HOST: "{{ ipa_ip }}"
+    IPA_HOST: "{{ ipa_hostname }}"
     IPA_USER: admin
     IPA_PASS: "{{ ipa_admin_password }}"
+    # I moduli ipa_* usano un timeout di default di 10s per chiamata (fallback su
+    # IPA_TIMEOUT). La PRIMA chiamata "a freddo" dopo il readiness supera i 10s
+    # (dirsrv/httpd non ancora caldi) -> "read operation timed out" sul primo item
+    # del loop mentre i successivi passano. Lo si alza a 60s.
+    IPA_TIMEOUT: "60"
   block:
+    # Warm-up: assorbe la prima chiamata a freddo con retry prima dei loop reali.
+    # 'admins' e' un gruppo sempre presente in FreeIPA, quindi state=present e'
+    # idempotente (nessuna modifica), ma forza un login+GET completo.
+    - name: Warm-up API IPA (login a freddo con retry)
+      community.general.ipa_group:
+        name: admins
+        state: present
+        validate_certs: false
+      register: _ipa_warm
+      retries: 12
+      delay: 5
+      until: _ipa_warm is succeeded
+
+    # Retry su tutti i task ipa_*: su VM ipa appena riavviata l'API FreeIPA ha
+    # transienti (login che va in timeout, o 401 momentaneo dal KDC/dirsrv anche
+    # con password corretta) a metà sequenza. I moduli sono idempotenti, quindi
+    # ritentare è sicuro; un 401 PERSISTENTE (lockout reale) emergerebbe come
+    # esaurimento dei retry.
+    # Budget 20x10s=200s per item: su host carico (deploy dell'intero range +
+    # 3 VM su una singola macchina, load ~15) la finestra di 401 transienti puo'
+    # superare i 64s (8x8s) e abortire il run su UN item mentre i successivi
+    # passano. Che l'item dopo passi subito conferma che non e' un lockout
+    # (i 401 transienti non contano come fallimenti credenziali): allargare e'
+    # sicuro e necessario perche' setup.sh rifa' Identity a ogni run con tutti i
+    # container gia' su (load di base alto).
     - name: Gruppi
       community.general.ipa_group:
         name: "{{ item }}"
         validate_certs: false
       loop: "{{ ipa_groups }}"
+      register: _r_groups
+      until: _r_groups is succeeded
+      retries: 20
+      delay: 10
 
     - name: Utenti dipendenti
       community.general.ipa_user:
@@ -22,6 +56,10 @@
       loop: "{{ ipa_users }}"
       loop_control:
         label: "{{ item.login }}"
+      register: _r_users
+      until: _r_users is succeeded
+      retries: 20
+      delay: 10
 
     - name: Appartenenza ai gruppi
       community.general.ipa_group:
@@ -32,6 +70,10 @@
       loop: "{{ ipa_users }}"
       loop_control:
         label: "{{ item.login }} -> {{ item.group }}"
+      register: _r_membership
+      until: _r_membership is succeeded
+      retries: 20
+      delay: 10
 
     - name: Account di servizio (utenti di sistema)
       community.general.ipa_user:
@@ -42,14 +84,21 @@
       loop: "{{ ipa_service_accounts }}"
       loop_control:
         label: "{{ item.login }}"
+      register: _r_svcacct
+      until: _r_svcacct is succeeded
+      retries: 20
+      delay: 10
 
     - name: Regola HBAC — gli ops possono SSH ovunque (accesso legittimo)
       community.general.ipa_hbacrule:
         name: ops-ssh-all
         description: "ops -> sshd su tutti gli host"
-        usercategory: ""
         hostcategory: all
         user: [ops]
-        hbacsvc: [sshd]
+        service: [sshd]
         state: present
         validate_certs: false
+      register: _r_hbac
+      until: _r_hbac is succeeded
+      retries: 20
+      delay: 10

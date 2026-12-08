@@ -29,6 +29,11 @@
   failed_when: _wz_files.rc != 0
 
 # --- Prova funzionale: VERO POSITIVO (deve scattare la regola critica) ---
+# NB: wazuh-logtest scrive TUTTA l'analisi (Phase 1/2/3 e il match delle regole)
+# su STDERR, non su stdout (stdout resta praticamente vuoto). Il controllo del
+# match deve quindi guardare stdout+stderr, altrimenti il gate fallisce sempre.
+# I retry coprono solo la breve finestra in cui analysisd e' su (porta 1514
+# gia' verificata sopra) ma non ancora pronto a servire la sessione logtest.
 - name: "verify: logtest — container escape -> regola 100302 (livello 12)"
   community.docker.docker_container_exec:
     container: "{{ wazuh_container }}"
@@ -37,8 +42,8 @@
     stdin_add_newline: true
   register: _wz_tp
   changed_when: false
-  failed_when: "\"id: '100302'\" not in _wz_tp.stdout"
-  retries: 6
+  failed_when: "\"id: '100302'\" not in (_wz_tp.stdout + _wz_tp.stderr)"
+  retries: 12
   delay: 5
   until: _wz_tp is succeeded
 
@@ -51,7 +56,11 @@
     stdin_add_newline: true
   register: _wz_fp
   changed_when: false
-  # Deve matchare la regola di baseline 100001 a livello 0, mai una regola attack.
+  # Deve matchare la baseline 100001 (livello 0), mai una regola attack.
+  # (l'analisi e' su stderr: si controlla stdout+stderr)
   failed_when: >
-    "id: '100001'" not in _wz_fp.stdout or
-    "attack" in _wz_fp.stdout
+    "id: '100001'" not in (_wz_fp.stdout + _wz_fp.stderr) or
+    "attack" in (_wz_fp.stdout + _wz_fp.stderr)
+  retries: 6
+  delay: 5
+  until: _wz_fp is succeeded

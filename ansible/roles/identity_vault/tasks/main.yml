@@ -26,9 +26,17 @@
   community.docker.docker_container:
     name: "{{ vault_container }}"
     image: "{{ vault_image }}"
+    # Host carico: evita "Read timed out (read timeout=60)" sul create/start.
+    timeout: 300
     state: started
     restart_policy: unless-stopped
-    command: ["server", "-config=/vault/config/vault.hcl"]
+    # L'entrypoint dell'immagine hashicorp/vault, quando il primo arg e' `server`,
+    # aggiunge gia' da solo `-config=$VAULT_CONFIG_DIR` (=/vault/config). Passare qui
+    # anche `-config=/vault/config/vault.hcl` farebbe caricare vault.hcl DUE volte ->
+    # listener "tcp" dichiarato due volte -> "listen tcp4 0.0.0.0:8200: bind: address
+    # already in use" e crash-loop. Si passa quindi solo `server`: la config nel mount
+    # /vault/config viene caricata una sola volta.
+    command: ["server"]
     capabilities: ["IPC_LOCK"]
     env:
       VAULT_ADDR: "http://127.0.0.1:{{ vault_port }}"
@@ -41,6 +49,12 @@
     comparisons:
       networks: strict
 
+# Readiness reale: dopo la (ri)creazione del container Vault serve qualche secondo
+# prima che il listener sia su. La uri FALLISCE con status -1 (Connection refused)
+# finche' non e' pronto. NB: NON usare `until: _vault_up.status is defined` perche'
+# il modulo valorizza status=-1 anche sul connection-refused -> la condizione sarebbe
+# subito vera e il task fallirebbe al primo tentativo senza attendere. Si attende
+# invece finche' la richiesta ha successo (status in lista = Vault in ascolto).
 - name: Attendi che l'API Vault risponda (anche sealed)
   ansible.builtin.uri:
     url: "{{ vault_addr }}/v1/sys/health"
@@ -48,7 +62,20 @@
   register: _vault_up
   retries: 30
   delay: 3
-  until: _vault_up.status is defined
+  until: _vault_up is succeeded
+
+# Il processo vault gira come utente non privilegiato 'vault' (uid 100, via su-exec
+# dell'entrypoint). L'immagine pre-crea e chowna /vault/file, /vault/logs, /vault/config,
+# ma NON /vault/data: il volume montato lì nasce root-owned, quindi 'operator init'
+# fallisce con "mkdir /vault/data/core: permission denied". Si forza l'ownership
+# (idempotente) prima dell'init. `docker exec -u 0` perché il default user del
+# container è root.
+- name: Ownership della dir dati Vault (il volume monta root-owned)
+  community.docker.docker_container_exec:
+    container: "{{ vault_container }}"
+    user: "0"
+    command: chown -R vault:vault /vault/data
+  changed_when: false
 
 - name: Init + unseal (idempotente, restart-safe)
   ansible.builtin.import_tasks: init.yml

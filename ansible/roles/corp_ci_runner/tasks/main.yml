@@ -21,12 +21,27 @@
   changed_when: false
   register: _runner_list
 
+# initial_shared_runners_registration_token vale SOLO su DB vergine: col volume
+# persistente GitLab mantiene un token auto-generato (diverso dal placeholder),
+# quindi registrare col token hardcoded dava 403 "invalid token". Si legge il
+# token reale da GitLab a runtime e lo si usa. Gira sul range_host (dov'è il
+# container GitLab), non sulla VM runner. GitLab 16.x: il flow legacy è ancora
+# attivo (allow_runner_registration_token=true).
+- name: Leggi il registration token corrente dallo shared runner di GitLab
+  community.docker.docker_container_exec:
+    container: "{{ hostvars['gitlab'].ansible_host }}"
+    command: gitlab-rails runner "print Gitlab::CurrentSettings.runners_registration_token"
+  register: _gl_reg_token
+  changed_when: false
+  delegate_to: localhost
+  when: ci_runner_name not in _runner_list.stdout
+
 - name: Registra il runner (privilegiato) se assente
   become: true
   ansible.builtin.command: >-
     gitlab-runner register --non-interactive
     --url {{ ci_runner_gitlab_url }}
-    --registration-token {{ ci_runner_registration_token }}
+    --registration-token {{ _gl_reg_token.stdout | trim }}
     --name {{ ci_runner_name }}
     --executor {{ ci_runner_executor }}
     --docker-image {{ ci_runner_default_image }}

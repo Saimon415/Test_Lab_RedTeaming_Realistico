@@ -17,7 +17,7 @@ locals {
 
   # MAC deterministico per VM: identità stabile della NIC tra ricreazioni. Il
   # network-config di cloud-init configura la NIC per NOME reale (vedi template:
-  # Rocky=eth0, Debian=enp1s0), non per MAC. 52:54:00 è l'OUI QEMU/KVM; gli ultimi
+  # Rocky=eth0, Debian=ens3), non per MAC. 52:54:00 è l'OUI QEMU/KVM; gli ultimi
   # due byte ricordano subnet.host.
   vm_mac = {
     "ci-runner" = "52:54:00:20:11:0b"
@@ -60,8 +60,9 @@ resource "libvirt_cloudinit_disk" "vm" {
   })
 
   network_config = templatefile("${path.module}/templates/cloud-init.network.yaml.tftpl", {
-    # Nome NIC reale per distro: Rocky (ipa) = eth0 (net.ifnames=0), Debian = enp1s0.
-    ifname  = each.key == "ipa" ? "eth0" : "enp1s0"
+    # Nome NIC reale per distro su questo host (verificato via guest-agent):
+    # Rocky (ipa) = eth0 (net.ifnames=0), Debian 12 genericcloud = ens3.
+    ifname  = each.key == "ipa" ? "eth0" : "ens3"
     ip      = each.value.ip
     gateway = cidrhost(local.segments[each.value.segment].cidr, 1)
     # DNS bootstrap sul fw_router; passa a FreeIPA (.40.10) in Fase B.
@@ -88,8 +89,8 @@ resource "libvirt_domain" "vm" {
 
   network_interface {
     # bridge = stesso L2 del segmento Docker; IP statico via cloud-init (no lease).
-    # mac fisso: il network-config di cloud-init matcha la NIC per MAC, non per nome
-    # (il nome varia tra distro: Debian=enp1s0, Rocky=eth0).
+    # mac fisso = identità stabile della NIC tra ricreazioni; il network-config di
+    # cloud-init configura la NIC per NOME reale (Debian=ens3, Rocky=eth0), non per MAC.
     bridge         = "cr-${each.value.segment}"
     mac            = local.vm_mac[each.key]
     wait_for_lease = false

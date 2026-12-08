@@ -11,10 +11,62 @@
   ansible.builtin.set_fact:
     _vpn_port: "{{ (vpn_publish_bind ~ ':' if vpn_publish_bind else '') ~ vpn_listen_port ~ ':' ~ vpn_listen_port ~ '/udp' }}"
 
+# Endpoint annunciato ai peer. ATTENZIONE: con SERVERURL="auto" l'immagine
+# linuxserver/wireguard tenta un lookup HTTP verso un servizio esterno
+# (icanhazip.com) per scoprire l'IP pubblico; qui i segmenti NON hanno egress
+# Internet, quindi quel lookup si pianta sul connect TCP (~2 min di retry del
+# kernel) e la generazione di wg0.conf non parte mai. Risolviamo rilevando
+# OFFLINE l'IP LAN dell'host (la porta UDP è pubblicata lì): è l'indirizzo che
+# l'attaccante, da una macchina separata sulla LAN, usa davvero per connettersi.
+- name: Rileva l'IP LAN dell'host per l'endpoint VPN (offline, nessun pacchetto inviato)
+  ansible.builtin.shell:
+    cmd: ip -4 route get 1.1.1.1 | awk '{for (i=1; i<=NF; i++) if ($i=="src") {print $(i+1); exit}}'
+  register: _vpn_route
+  changed_when: false
+  failed_when: false
+  when: vpn_server_url == "auto"
+
+- name: Calcola l'endpoint VPN annunciato ai peer
+  ansible.builtin.set_fact:
+    _vpn_endpoint: >-
+      {{ vpn_server_url
+         if vpn_server_url != "auto"
+         else ((_vpn_route.stdout | default('') | trim) or "vpn.range.lab") }}
+
+# linuxserver/wireguard rigenera server+peer SOLO se manca wg0.conf: se i peer
+# config esistono ma annunciano un endpoint obsoleto/vuoto (es. generati dal
+# vecchio SERVERURL="auto" senza egress -> "Endpoint = :51820"), un semplice
+# restart li riuserebbe rotti. Qui, se l'endpoint corretto non e' gia' presente
+# nei peer, azzeriamo lo stato generato cosi' al prossimo start viene rigenerato
+# con l'endpoint giusto. teardown non tocca /opt/cr-range, quindi questo rende la
+# cosa riproducibile anche su un rebuild "pulito".
+- name: VPN — stato peer gia' presente?
+  ansible.builtin.stat:
+    path: "{{ vpn_state_dir }}/peer1/peer1.conf"
+  register: _vpn_peer1
+
+- name: VPN — l'endpoint annunciato nei peer e' gia' corretto?
+  ansible.builtin.command:
+    cmd: grep -Fqs "Endpoint = {{ _vpn_endpoint }}:{{ vpn_listen_port }}" "{{ vpn_state_dir }}/peer1/peer1.conf"
+  register: _vpn_ep_current
+  changed_when: false
+  failed_when: false
+  when: _vpn_peer1.stat.exists
+
+- name: VPN — azzera lo stato generato con endpoint obsoleto (rigenerazione pulita)
+  ansible.builtin.command:
+    cmd: find "{{ vpn_state_dir }}" -mindepth 1 -delete
+  when:
+    - _vpn_peer1.stat.exists
+    - _vpn_ep_current.rc | default(1) != 0
+  changed_when: true
+
 - name: Container VPN gateway (WireGuard)
   community.docker.docker_container:
     name: "{{ vpn_container }}"
     image: "{{ vpn_image }}"
+    # Host carico: evita "Read timed out" sul create/start (default 60s).
+    timeout: 300
     state: started
     restart_policy: unless-stopped
     capabilities:
@@ -24,7 +76,7 @@
       net.ipv4.ip_forward: "1"
     env:
       SERVERPORT: "{{ vpn_listen_port | string }}"
-      SERVERURL: "{{ vpn_server_url }}"
+      SERVERURL: "{{ _vpn_endpoint }}"
       PEERS: "{{ vpn_peers | string }}"
       ALLOWEDIPS: "{{ vpn_allowed_ips }}"
       PUID: "1000"
@@ -43,7 +95,9 @@
 - name: Attendi la generazione della config del server WireGuard
   ansible.builtin.wait_for:
     path: "{{ vpn_state_dir }}/wg_confs/wg0.conf"
-    timeout: 60
+    # Host carico: la generazione post-start può tardare; con l'endpoint statico
+    # (niente lookup esterno) parte subito, ma lasciamo margine come altrove.
+    timeout: 120
 
 - name: Self-check (gate)
   ansible.builtin.import_tasks: verify.yml

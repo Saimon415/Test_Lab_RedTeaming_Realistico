@@ -2,7 +2,14 @@
 # Wazuh Manager: motore di detection (decoder + regole) e punto di raccolta
 # log centralizzato del range. Nel profilo ridotto gira da solo; Indexer e
 # Dashboard sono opt-in (wazuh_stack_full).
-wazuh_manager_image: "wazuh/wazuh-manager:4.9.2"
+#
+# Versione allineata all'agent wazuh PRE-BAKED nell'immagine della VM k8s-node
+# (4.14.11): Wazuh rifiuta l'enrollment di un agent PIÙ NUOVO del manager
+# ("Agent version must be lower or equal to manager version"). L'agent è
+# baked nell'immagine base (fuori da questo repo) e i segmenti non hanno egress
+# Internet per fare downgrade a deploy-time, quindi si allinea il manager
+# all'agent. 4.14.11 è una release stabile (le RC sono 4.14.12-rc1 / 5.0.0-rc*).
+wazuh_manager_image: "wazuh/wazuh-manager:4.14.11"
 wazuh_container: cr-wazuh
 wazuh_ip: "10.10.50.10"
 wazuh_network: cr-security
@@ -21,6 +28,7 @@ wazuh_syslog_allowed:
 # Volume persistente: le regole/alert sopravvivono a restart (principio 3).
 wazuh_data_volume: cr-wazuh-data
 
-# Componenti opt-in (richiedono RAM extra, default off).
-wazuh_indexer_image: "wazuh/wazuh-indexer:4.9.2"
-wazuh_dashboard_image: "wazuh/wazuh-dashboard:4.9.2"
+# Componenti opt-in (richiedono RAM extra, default off). Stessa versione del
+# manager per coerenza dello stack.
+wazuh_indexer_image: "wazuh/wazuh-indexer:4.14.11"
+wazuh_dashboard_image: "wazuh/wazuh-dashboard:4.14.11"

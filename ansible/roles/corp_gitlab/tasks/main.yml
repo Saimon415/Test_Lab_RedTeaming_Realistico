@@ -1,6 +1,11 @@
 ---
 # GitLab CE: SCM + CI. Profilo RAM ridotto via GITLAB_OMNIBUS_CONFIG.
-# Boot lento (~3-5 min): la readiness attende /-/health con retry generosi.
+# Boot lento (10-20 min a freddo): la readiness attende la pagina di login con
+# retry generosi. NB: NON si usa /-/health|/-/readiness perche' sono endpoint di
+# monitoring ristretti da GitLab a una whitelist di IP (default 127.0.0.1): da un
+# IP esterno (range_host) tornano 404 a prescindere dallo stato -> readiness
+# impossibile. /users/sign_in invece torna 200 quando l'app e' su, 502/503 durante
+# il boot: segnale di readiness valido da qualsiasi sorgente.
 
 - name: Volumi persistenti di GitLab
   community.docker.docker_volume:
@@ -14,6 +19,8 @@
   community.docker.docker_container:
     name: "{{ gitlab_container }}"
     image: "{{ gitlab_image }}"
+    # Host carico: evita "Read timed out (read timeout=60)" sul create/start.
+    timeout: 300
     state: started
     restart_policy: unless-stopped
     hostname: "gitlab.range.lab"
@@ -41,10 +48,15 @@
 
 - name: Attendi che GitLab sia healthy (boot lento, readiness non sleep)
   ansible.builtin.uri:
-    url: "http://{{ gitlab_ip }}:{{ gitlab_http_port }}/-/health"
+    url: "http://{{ gitlab_ip }}:{{ gitlab_http_port }}/users/sign_in"
     status_code: [200]
   register: _gl
-  retries: 60
+  # Budget generoso: a freddo, su host carico (tutto il range si avvia insieme),
+  # il boot completo di GitLab puo' superare i 20 min. 80x15s=20min era troppo
+  # poco e il run abortiva (any_errors_fatal) mentre GitLab stava ancora salendo:
+  # diventava healthy pochi minuti dopo. 160x15s=40min di tetto, consumati solo a
+  # boot lento; a GitLab gia' su la readiness passa al primo tentativo.
+  retries: 160
   delay: 15
   until: _gl.status == 200
 

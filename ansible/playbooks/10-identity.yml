@@ -11,9 +11,14 @@
   pre_tasks:
     # La VM è appena creata da Terraform: aspetta che SSH risponda prima di
     # toccarla (la fase B è il primo contatto con una VM). Poi raccogli i fact.
+    # Su host carico, il primo boot a freddo della VM Rocky (cloud-init +
+    # NetworkManager + servizi FreeIPA) puo' superare i 5 min: 300s era troppo
+    # poco e il deploy falliva con "No route to host" mentre la VM era ancora in
+    # boot. ipa e' la PRIMA VM toccata, quindi quella con meno tempo di boot.
     - name: Attendi che la VM ipa sia raggiungibile via SSH
       ansible.builtin.wait_for_connection:
-        timeout: 300
+        delay: 15
+        timeout: 900
     - name: Raccogli i fact della VM ipa
       ansible.builtin.setup:
   roles:

@@ -9,4 +9,6 @@ SPA_SERVER_PORT            {{ bastion_spa_port }}
 KEY_BASE64                 {{ _bastion_key_b64 }}
 HMAC_KEY_BASE64            {{ _bastion_hmac_b64 }}
 USE_HMAC                   Y
-ENCRYPTION_MODE            AES
+# Deve coincidere con access.conf lato server: la modalità a blocchi è CBC
+# (il cifrario AES/Rijndael è implicito con KEY_BASE64). "AES" non è valido.
+ENCRYPTION_MODE            CBC

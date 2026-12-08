@@ -37,5 +37,15 @@
 - name: Applica subito le regole se il template è cambiato
   ansible.builtin.meta: flush_handlers
 
+# NB sull'isolamento per-container di Docker (anti-spoofing in `table ip raw`):
+# Docker >= 28 inserisce in `table ip raw` PREROUTING una regola
+# "ip daddr <container> iifname != <bridge> drop" per ogni container, che scarta
+# ogni flusso inter-segmento instradato da fw_router PRIMA del conntrack e PRIMA
+# del filtro. Per questo NON si tocca qui (una accept in DOCKER-USER, nel filtro,
+# non può mai ammettere un pacchetto già droppato in raw: lo dice la doc Docker).
+# Si neutralizza invece alla fonte, impostando le reti del range in gateway mode
+# `nat-unprotected` (vedi terraform/networks.tf): Docker non crea affatto la regola
+# raw e la policy L3 resta interamente a `table inet fw` qui sotto.
+
 - name: Self-check del ruolo (gate)
   ansible.builtin.import_tasks: verify.yml

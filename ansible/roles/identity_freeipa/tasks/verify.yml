@@ -1,5 +1,20 @@
 ---
 # Self-check FreeIPA: porte dei servizi + API + un oggetto noto presente.
+
+# I check HTTP/API verso IPA usano il FQDN ipa.range.lab (Apache di IPA risponde
+# solo sul vhost canonico: per IP fa 301; l'API ipa_user richiede Host/Referer
+# coerenti). Questo verify gira anche dal control node (range_host) nel gate
+# globale 99-verify, dove il resolver di sistema NON conosce range.lab. Qui
+# garantiamo la risoluzione del solo FQDN IPA sull'host che esegue il check
+# (sulla VM ipa la riga c'è già: no-op). Gli altri servizi del range usano l'IP
+# nei rispettivi verify, quindi non serve altro.
+- name: "verify(prep): {{ ipa_hostname }} risolvibile dall'host del check"
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    line: "{{ ipa_ip }} {{ ipa_hostname }}"
+    regexp: "[[:space:]]{{ ipa_hostname | regex_escape }}([[:space:]]|$)"
+    state: present
+
 - name: "verify: Kerberos KDC (88) raggiungibile"
   ansible.builtin.include_role:
     name: _common
@@ -24,7 +39,7 @@
     tasks_from: assert_http.yml
   vars:
     assert_name: "ipa ca cert"
-    assert_url: "https://{{ ipa_ip }}/ipa/config/ca.crt"
+    assert_url: "https://{{ ipa_hostname }}/ipa/config/ca.crt"
     assert_status: 200
 
 - name: "verify: un utente noto esiste a dominio (functional)"
@@ -33,9 +48,10 @@
     state: present
     validate_certs: false
   environment:
-    IPA_HOST: "{{ ipa_ip }}"
+    IPA_HOST: "{{ ipa_hostname }}"
     IPA_USER: admin
     IPA_PASS: "{{ ipa_admin_password }}"
+    IPA_TIMEOUT: "60"  # come configure/vulns: assorbe FreeIPA lento post-reboot
   register: _u
   changed_when: false
   failed_when: _u.user is not defined

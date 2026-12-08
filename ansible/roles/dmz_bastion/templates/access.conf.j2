@@ -8,4 +8,9 @@ FW_ACCESS_TIMEOUT          {{ bastion_fw_access_timeout }}
 # Dietro NAT Docker la sorgente vista può essere il gateway: in lab tolleriamo
 # (N). Per una fedeltà piena, entrare via VPN così la sorgente è preservata.
 REQUIRE_SOURCE_ADDRESS     N
-ENCRYPTION_MODE            AES
+# Cifrario simmetrico = Rijndael/AES (implicito con KEY_BASE64). ENCRYPTION_MODE
+# seleziona la MODALITÀ a blocchi, non il cifrario: i valori validi sono
+# {CBC,CTR,legacy,Asymmetric}. "AES" NON è un valore valido e fa uscire fwknopd
+# con errore (crash-loop del container). CBC è la modalità standard; deve
+# coincidere con quella del client (fwknoprc.j2).
+ENCRYPTION_MODE            CBC

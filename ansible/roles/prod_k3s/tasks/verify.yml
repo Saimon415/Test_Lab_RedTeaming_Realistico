@@ -1,16 +1,21 @@
 ---
 # Self-check k3s: nodo Ready + microservizio orders-api in rollout completo.
+# NB: il vecchio check ('Ready' not in stdout, one-shot) era fragile ("NotReady"
+# contiene "Ready") e senza retry. Si usa `kubectl wait` (niente jsonpath, vedi
+# main.yml); a questo punto il nodo e' gia' Ready, quindi passa subito.
 - name: "verify: nodo k3s Ready"
   become: true
-  ansible.builtin.command: k3s kubectl get nodes --no-headers
+  ansible.builtin.command: k3s kubectl wait --for=condition=Ready nodes --all --timeout=60s
   register: _nodes
   changed_when: false
-  failed_when: "'Ready' not in _nodes.stdout"
+  retries: 10
+  delay: 10
+  until: _nodes.rc == 0
 
 - name: "verify: rollout di orders-api completato"
   become: true
   ansible.builtin.command: >-
-    k3s kubectl -n shopfront rollout status deploy/orders-api --timeout=120s
+    k3s kubectl -n shopfront rollout status deploy/orders-api --timeout=300s
   register: _rollout
   changed_when: false
   failed_when: _rollout.rc != 0
@@ -20,7 +25,7 @@
     url: "http://127.0.0.1:30080/health"
     status_code: [200]
   changed_when: false
-  retries: 10
-  delay: 3
+  retries: 30
+  delay: 5
   register: _svc
   until: _svc.status == 200
