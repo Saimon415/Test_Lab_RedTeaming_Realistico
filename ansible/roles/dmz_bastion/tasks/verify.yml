@@ -51,10 +51,14 @@
   changed_when: false
   failed_when: (_acc.rc | default(1)) != 0
 
+# La default-deny si verifica sulla POLICY della chain INPUT. NB: `iptables -S`
+# la emette come "-P INPUT DROP" (formato save), NON "policy DROP" (quella e' la
+# dicitura di `iptables -L`): cercare 'policy DROP' nell'output di -S falliva
+# sempre pur con firewall corretto. Qui matchiamo la riga canonica di -S.
 - name: "verify: la porta 22 è CHIUSA di default (si apre solo su SPA)"
   community.docker.docker_container_exec:
     container: "{{ bastion_container }}"
-    command: sh -c "iptables -S INPUT | grep -q 'policy DROP'"
+    command: sh -c "iptables -S INPUT | grep -qE '^-P INPUT DROP$'"
   register: _fwdef
   changed_when: false
   failed_when: (_fwdef.rc | default(1)) != 0
