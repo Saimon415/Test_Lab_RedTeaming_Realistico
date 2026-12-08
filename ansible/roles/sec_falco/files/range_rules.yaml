@@ -29,7 +29,7 @@
      evt.arg.source contains docker.sock or
      evt.arg.source startswith /var/lib/kubelet)
   output: >-
-    Sensitive mount in container (source=%evt.arg.source dest=%evt.arg.dest
+    Sensitive mount in container (source=%evt.arg.source dest=%evt.arg.dir
     container=%container.name image=%container.image.repository)
   priority: CRITICAL
   tags: [range, killchain_c, mitre_T1611]
