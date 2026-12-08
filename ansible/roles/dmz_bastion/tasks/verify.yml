@@ -2,11 +2,24 @@
 # Self-check bastion: container su, fwknopd e sshd attivi, access.conf montato.
 # NB: la prova end-to-end dello SPA (knock -> apertura 22) va fatta sull'host con
 # il client fwknop e la rc generata ({{ bastion_state_dir }}/fwknoprc).
-- name: "verify: container bastion in esecuzione"
+# Attende che il container sia STABILMENTE su (non in restart): se fwknopd
+# crasha (es. config invalida) il container va in restart-loop e un exec subito
+# dopo lo start fallirebbe con 409 "is restarting". Qui ritentiamo finché è
+# Running e NON Restarting, così i check successivi girano su stato stabile.
+- name: "verify: container bastion in esecuzione (stabile, non in restart)"
   community.docker.docker_container_info:
     name: "{{ bastion_container }}"
   register: _bastion_info
-  failed_when: not (_bastion_info.exists and _bastion_info.container.State.Running)
+  until: >-
+    _bastion_info.exists
+    and _bastion_info.container.State.Running
+    and not _bastion_info.container.State.Restarting
+  retries: 12
+  delay: 5
+  failed_when: >-
+    not (_bastion_info.exists
+         and _bastion_info.container.State.Running
+         and not _bastion_info.container.State.Restarting)
 
 - name: "verify: fwknopd (SPA) attivo"
   community.docker.docker_container_exec:
@@ -14,7 +27,10 @@
     command: pgrep -x fwknopd
   register: _fwknopd
   changed_when: false
-  failed_when: _fwknopd.rc != 0
+  until: (_fwknopd.rc | default(1)) == 0
+  retries: 6
+  delay: 5
+  failed_when: (_fwknopd.rc | default(1)) != 0
 
 - name: "verify: sshd attivo"
   community.docker.docker_container_exec:
@@ -22,7 +38,10 @@
     command: pgrep -x sshd
   register: _sshd
   changed_when: false
-  failed_when: _sshd.rc != 0
+  until: (_sshd.rc | default(1)) == 0
+  retries: 6
+  delay: 5
+  failed_when: (_sshd.rc | default(1)) != 0
 
 - name: "verify: access.conf fwknop montato"
   community.docker.docker_container_exec:
@@ -30,7 +49,7 @@
     command: test -s /etc/fwknop/access.conf
   register: _acc
   changed_when: false
-  failed_when: _acc.rc != 0
+  failed_when: (_acc.rc | default(1)) != 0
 
 - name: "verify: la porta 22 è CHIUSA di default (si apre solo su SPA)"
   community.docker.docker_container_exec:
@@ -38,4 +57,4 @@
     command: sh -c "iptables -S INPUT | grep -q 'policy DROP'"
   register: _fwdef
   changed_when: false
-  failed_when: _fwdef.rc != 0
+  failed_when: (_fwdef.rc | default(1)) != 0
